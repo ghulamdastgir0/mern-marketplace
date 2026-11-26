@@ -1,34 +1,25 @@
 import Shop from '../models/shop.model'
 import extend from 'lodash/extend'
 import errorHandler from './../helpers/dbErrorHandler'
-import formidable from 'formidable'
-import fs from 'fs'
+import { parseMultipart, attachImage } from '../utils/image.service'
+import { hasOwner } from '../middleware/authorization.middleware'
 import defaultImage from './../../client/assets/images/default.png'
 
-const create = (req, res) => {
-  let form = new formidable.IncomingForm()
-  form.keepExtensions = true
-  form.parse(req, async (err, fields, files) => {
-    if (err) {
-      res.status(400).json({
-        message: "Image could not be uploaded"
-      })
-    }
+const create = async (req, res) => {
+  try {
+    const { fields, files } = await parseMultipart(req)
     let shop = new Shop(fields)
-    shop.owner= req.profile
-    if(files.image){
-      shop.image.data = fs.readFileSync(files.image.path)
-      shop.image.contentType = files.image.type
-    }
-    try {
-      let result = await shop.save()
-      res.status(200).json(result)
-    }catch (err){
-      return res.status(400).json({
-        error: errorHandler.getErrorMessage(err)
-      })
-    }
-  })
+    shop.owner = req.profile
+    attachImage(shop, files)
+    const result = await shop.save()
+    return res.status(200).json(result)
+  } catch (err) {
+    return res.status(400).json({
+      error: err.message === 'Image could not be uploaded'
+        ? err.message
+        : errorHandler.getErrorMessage(err)
+    })
+  }
 }
 
 const shopByID = async (req, res, next, id) => {
@@ -63,38 +54,27 @@ const read = (req, res) => {
   return res.json(req.shop)
 }
 
-const update = (req, res) => {
-  let form = new formidable.IncomingForm()
-  form.keepExtensions = true
-  form.parse(req, async (err, fields, files) => {
-    if (err) {
-      res.status(400).json({
-        message: "Photo could not be uploaded"
-      })
-    }
+const update = async (req, res) => {
+  try {
+    const { fields, files } = await parseMultipart(req)
     let shop = req.shop
     shop = extend(shop, fields)
     shop.updated = Date.now()
-    if(files.image){
-      shop.image.data = fs.readFileSync(files.image.path)
-      shop.image.contentType = files.image.type
-    }
-    try {
-      let result = await shop.save()
-      res.json(result)
-    }catch (err){
-      return res.status(400).json({
-        error: errorHandler.getErrorMessage(err)
-      })
-    }
-  })
+    attachImage(shop, files)
+    const result = await shop.save()
+    return res.json(result)
+  } catch (err) {
+    return res.status(400).json({
+      error: errorHandler.getErrorMessage(err)
+    })
+  }
 }
 
 const remove = async (req, res) => {
   try {
     let shop = req.shop
-    let deletedShop = shop.remove()
-    res.json(deletedShop)
+    let deletedShop = await shop.remove()
+    return res.json(deletedShop)
   } catch (err) {
     return res.status(400).json({
       error: errorHandler.getErrorMessage(err)
@@ -124,15 +104,7 @@ const listByOwner = async (req, res) => {
   }
 }
 
-const isOwner = (req, res, next) => {
-  const isOwner = req.shop && req.auth && req.shop.owner._id == req.auth._id
-  if(!isOwner){
-    return res.status('403').json({
-      error: "User is not authorized"
-    })
-  }
-  next()
-}
+const isOwner = hasOwner('shop', 'owner')
 
 export default {
   create,

@@ -1,7 +1,8 @@
 import User from '../models/user.model'
 import jwt from 'jsonwebtoken'
 import expressJwt from 'express-jwt'
-import config from './../../config/config'
+import config from './../config'
+import { hasAuthorization as authorizationGuard } from './../middleware/authorization.middleware'
 
 const signin = async (req, res) => {
   try {
@@ -25,7 +26,9 @@ const signin = async (req, res) => {
       }, config.jwtSecret)
 
       res.cookie("t", token, {
-        expire: new Date() + 9999
+        expires: new Date(Date.now() + 9999),
+        httpOnly: true,
+        sameSite: 'lax'
       })
 
       return res.json({
@@ -51,15 +54,7 @@ const requireSignin = expressJwt({
   userProperty: 'auth'
 })
 
-const hasAuthorization = (req, res, next) => {
-  const authorized = req.profile && req.auth && req.profile._id == req.auth._id
-  if (!(authorized)) {
-    return res.status('403').json({
-      error: "User is not authorized"
-    })
-  }
-  next()
-}
+const hasAuthorization = authorizationGuard('profile')
 
 export default {
   signin,

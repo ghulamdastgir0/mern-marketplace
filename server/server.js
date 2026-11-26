@@ -1,5 +1,5 @@
-import config from './../config/config'
-import app from './express'
+import config from './config'
+import { createApp } from './express'
 import mongoose from 'mongoose'
 import bidding from './controllers/bidding.controller'
 
@@ -10,6 +10,7 @@ mongoose.connection.on('error', () => {
   throw new Error(`unable to connect to database: ${config.mongoUri}`)
 })
 
+const app = createApp()
 const server = app.listen(config.port, (err) => {
   if (err) {
     console.log(err)

@@ -1,34 +1,23 @@
 import Auction from '../models/auction.model'
 import extend from 'lodash/extend'
 import errorHandler from '../helpers/dbErrorHandler'
-import formidable from 'formidable'
-import fs from 'fs'
+import { parseMultipart, attachImage } from '../utils/image.service'
 import defaultImage from './../../client/assets/images/default.png'
+import { hasOwner } from '../middleware/authorization.middleware'
 
-const create = (req, res) => {
-  let form = new formidable.IncomingForm()
-  form.keepExtensions = true
-  form.parse(req, async (err, fields, files) => {
-    if (err) {
-      res.status(400).json({
-        message: "Image could not be uploaded"
-      })
-    }
+const create = async (req, res) => {
+  try {
+    const { fields, files } = await parseMultipart(req)
     let auction = new Auction(fields)
-    auction.seller= req.profile
-    if(files.image){
-      auction.image.data = fs.readFileSync(files.image.path)
-      auction.image.contentType = files.image.type
-    }
-    try {
-      let result = await auction.save()
-      res.status(200).json(result)
-    }catch (err){
-      return res.status(400).json({
-        error: errorHandler.getErrorMessage(err)
-      })
-    }
-  })
+    auction.seller = req.profile
+    attachImage(auction, files)
+    const result = await auction.save()
+    return res.status(200).json(result)
+  } catch (err) {
+    return res.status(400).json({
+      error: errorHandler.getErrorMessage(err)
+    })
+  }
 }
 
 const auctionByID = async (req, res, next, id) => {
@@ -63,38 +52,27 @@ const read = (req, res) => {
   return res.json(req.auction)
 }
 
-const update = (req, res) => {
-  let form = new formidable.IncomingForm()
-  form.keepExtensions = true
-  form.parse(req, async (err, fields, files) => {
-    if (err) {
-      res.status(400).json({
-        message: "Photo could not be uploaded"
-      })
-    }
+const update = async (req, res) => {
+  try {
+    const { fields, files } = await parseMultipart(req)
     let auction = req.auction
     auction = extend(auction, fields)
     auction.updated = Date.now()
-    if(files.image){
-      auction.image.data = fs.readFileSync(files.image.path)
-      auction.image.contentType = files.image.type
-    }
-    try {
-      let result = await auction.save()
-      res.json(result)
-    }catch (err){
-      return res.status(400).json({
-        error: errorHandler.getErrorMessage(err)
-      })
-    }
-  })
+    attachImage(auction, files)
+    const result = await auction.save()
+    return res.json(result)
+  } catch (err) {
+    return res.status(400).json({
+      error: errorHandler.getErrorMessage(err)
+    })
+  }
 }
 
 const remove = async (req, res) => {
   try {
     let auction = req.auction
-    let deletedAuction = auction.remove()
-    res.json(deletedAuction)
+    let deletedAuction = await auction.remove()
+    return res.json(deletedAuction)
   } catch (err) {
     return res.status(400).json({
       error: errorHandler.getErrorMessage(err)
@@ -135,15 +113,7 @@ const listByBidder = async (req, res) => {
   }
 }
 
-const isSeller = (req, res, next) => {
-  const isSeller = req.auction && req.auth && req.auction.seller._id == req.auth._id
-  if(!isSeller){
-    return res.status('403').json({
-      error: "User is not authorized"
-    })
-  }
-  next()
-}
+const isSeller = hasOwner('auction', 'seller')
 
 export default {
   create,
