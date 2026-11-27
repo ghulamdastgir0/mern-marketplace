@@ -21,19 +21,42 @@
     "development": "nodemon",
     "build": "webpack --config webpack.config.client.production.js && webpack --mode=production --config webpack.config.server.js",
     "start": "NODE_ENV=production node ./dist/server.generated.js",
-    "test": "node --test test/*.test.js"
+    "test": "jest --coverage --runInBand && node --test test/architecture.test.js"
   },
   "engines": {
-    "node": "13.12.0",
+    "node": ">=18",
     "npm": "6.14.4"
   },
+  "jest": {
+    "testEnvironment": "node",
+    "testMatch": [
+      "<rootDir>/test/integration/**/*.test.js"
+    ],
+    "setupFiles": [
+      "<rootDir>/test/helpers/setup.js"
+    ],
+    "collectCoverageFrom": [
+      "server/controllers/**/*.js",
+      "server/middleware/**/*.js",
+      "server/repositories/**/*.js",
+      "server/services/**/*.js",
+      "server/domain/**/*.js"
+    ],
+    "moduleNameMapper": {
+      "\\.(png|jpg|jpeg)$": "<rootDir>/test/helpers/fileMock.js"
+    }
+  },
   "devDependencies": {
-    "@babel/core": "7.9.0",
+    "@babel/core": "^7.29.0",
     "@babel/preset-env": "7.9.0",
     "@babel/preset-react": "7.9.4",
+    "babel-jest": "^29.7.0",
     "babel-loader": "8.1.0",
     "file-loader": "6.0.0",
+    "jest": "^29.7.0",
+    "mongodb-memory-server": "6.9.6",
     "nodemon": "2.0.2",
+    "supertest": "^7.1.1",
     "webpack": "4.42.1",
     "webpack-cli": "3.3.11",
     "webpack-dev-middleware": "3.7.2",
@@ -44,6 +67,7 @@
     "@hot-loader/react-dom": "16.13.0",
     "@material-ui/core": "4.9.8",
     "@material-ui/icons": "4.9.1",
+    "bcryptjs": "^3.0.3",
     "body-parser": "1.19.0",
     "compression": "1.7.4",
     "cookie-parser": "1.4.5",

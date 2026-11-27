@@ -1,52 +1,35 @@
-import Shop from '../models/shop.model'
-import extend from 'lodash/extend'
-import errorHandler from './../helpers/dbErrorHandler'
-import { parseMultipart, attachImage } from '../utils/image.service'
+import {
+  parseMultipartWithMessage,
+  sendDefaultImage
+} from '../utils/image.service'
 import { hasOwner } from '../middleware/authorization.middleware'
+import asyncHandler from '../middleware/async-handler'
 import defaultImage from './../../client/assets/images/default.png'
+import * as shopService from '../services/shop.service'
+import { readImage } from '../utils/image-storage'
 
 const create = async (req, res) => {
-  try {
-    const { fields, files } = await parseMultipart(req)
-    let shop = new Shop(fields)
-    shop.owner = req.profile
-    attachImage(shop, files)
-    const result = await shop.save()
-    return res.status(200).json(result)
-  } catch (err) {
-    return res.status(400).json({
-      error: err.message === 'Image could not be uploaded'
-        ? err.message
-        : errorHandler.getErrorMessage(err)
-    })
-  }
+  const { fields, files } = await parseMultipartWithMessage(
+    req,
+    'Image could not be uploaded'
+  )
+  const result = await shopService.create(fields, req.profile, files)
+  return res.status(200).json(result)
 }
 
 const shopByID = async (req, res, next, id) => {
-  try {
-    let shop = await Shop.findById(id).populate('owner', '_id name').exec()
-    if (!shop)
-      return res.status('400').json({
-        error: "Shop not found"
-      })
-    req.shop = shop
-    next()
-  } catch (err) {
-    return res.status('400').json({
-      error: "Could not retrieve shop"
-    })
-  }
+  req.shop = await shopService.findById(id)
+  return next()
 }
 
-const photo = (req, res, next) => {
-  if(req.shop.image.data){
-    res.set("Content-Type", req.shop.image.contentType)
-    return res.send(req.shop.image.data)
-  }
-  next()
+const photo = async (req, res, next) => {
+  const image = await readImage(req.shop.image)
+  if (!image) return next()
+  res.set('Content-Type', image.contentType)
+  return res.send(image.data)
 }
 const defaultPhoto = (req, res) => {
-  return res.sendFile(process.cwd()+defaultImage)
+  return sendDefaultImage(res, defaultImage)
 }
 
 const read = (req, res) => {
@@ -55,66 +38,43 @@ const read = (req, res) => {
 }
 
 const update = async (req, res) => {
-  try {
-    const { fields, files } = await parseMultipart(req)
-    let shop = req.shop
-    shop = extend(shop, fields)
-    shop.updated = Date.now()
-    attachImage(shop, files)
-    const result = await shop.save()
-    return res.json(result)
-  } catch (err) {
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  const { fields, files } = await parseMultipartWithMessage(
+    req,
+    'Photo could not be uploaded'
+  )
+  const result = await shopService.update(
+    req.shop,
+    fields,
+    files,
+    req.auth._id
+  )
+  return res.json(result)
 }
 
 const remove = async (req, res) => {
-  try {
-    let shop = req.shop
-    let deletedShop = await shop.remove()
-    return res.json(deletedShop)
-  } catch (err) {
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }  
+  const deletedShop = await shopService.remove(req.shop, req.auth._id)
+  return res.json(deletedShop)
 }
 
 const list = async (req, res) => {
-  try {
-    let shops = await Shop.find()
-    res.json(shops)
-  } catch (err){
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  return res.json(await shopService.list())
 }
 
 const listByOwner = async (req, res) => {
-  try {
-    let shops = await Shop.find({owner: req.profile._id}).populate('owner', '_id name')
-    res.json(shops)
-  } catch (err){
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  return res.json(await shopService.listByOwner(req.profile._id))
 }
 
 const isOwner = hasOwner('shop', 'owner')
 
 export default {
-  create,
-  shopByID,
-  photo,
+  create: asyncHandler(create),
+  shopByID: asyncHandler(shopByID),
+  photo: asyncHandler(photo),
   defaultPhoto,
-  list,
-  listByOwner,
+  list: asyncHandler(list),
+  listByOwner: asyncHandler(listByOwner),
   read,
-  update,
+  update: asyncHandler(update),
   isOwner,
-  remove
+  remove: asyncHandler(remove)
 }

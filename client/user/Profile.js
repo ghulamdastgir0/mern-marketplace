@@ -119,7 +119,7 @@ export default function Profile({ match }) {
              auth.isAuthenticated().user && auth.isAuthenticated().user._id == user._id &&
              (<ListItemSecondaryAction>
                {user.seller &&
-                 (user.stripe_seller
+                 (user.stripe_connected
                    ? (<Button variant="contained" disabled className={classes.stripe_connected}>
                        Stripe connected
                       </Button>)

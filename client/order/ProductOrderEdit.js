@@ -70,14 +70,14 @@ export default function ProductOrderEdit (props){
 
     if (event.target.value == "Cancelled") {
       cancelProduct({
+          orderId: order._id,
           shopId: props.shopId,
           productId: product.product._id
         }, {
           t: jwt.token
         }, {
           cartItemId: product._id,
-          status: event.target.value,
-          quantity: product.quantity
+          status: event.target.value
         })
         .then((data) => {
           if (data.error) {

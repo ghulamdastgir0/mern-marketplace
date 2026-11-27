@@ -1,49 +1,34 @@
-import Product from '../models/product.model'
-import extend from 'lodash/extend'
-import errorHandler from './../helpers/dbErrorHandler'
-import { parseMultipart, attachImage } from '../utils/image.service'
+import {
+  parseMultipartWithMessage,
+  sendDefaultImage
+} from '../utils/image.service'
 import defaultImage from './../../client/assets/images/default.png'
+import asyncHandler from '../middleware/async-handler'
+import * as productService from '../services/product.service'
+import { readImage } from '../utils/image-storage'
 
 const create = async (req, res) => {
-  try {
-    const { fields, files } = await parseMultipart(req)
-    let product = new Product(fields)
-    product.shop = req.shop
-    attachImage(product, files)
-    const result = await product.save()
-    return res.json(result)
-  } catch (err) {
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  const { fields, files } = await parseMultipartWithMessage(
+    req,
+    'Image could not be uploaded'
+  )
+  const result = await productService.create(fields, req.shop, files)
+  return res.json(result)
 }
 
 const productByID = async (req, res, next, id) => {
-  try {
-    let product = await Product.findById(id).populate('shop', '_id name').exec()
-    if (!product)
-      return res.status('400').json({
-        error: "Product not found"
-      })
-    req.product = product
-    next()
-  } catch (err) {
-    return res.status('400').json({
-      error: "Could not retrieve product"
-    })
-  }
+  req.product = await productService.findById(id)
+  return next()
 }
 
-const photo = (req, res, next) => {
-  if(req.product.image.data){
-    res.set("Content-Type", req.product.image.contentType)
-    return res.send(req.product.image.data)
-  }
-  next()
+const photo = async (req, res, next) => {
+  const image = await readImage(req.product.image)
+  if (!image) return next()
+  res.set('Content-Type', image.contentType)
+  return res.send(image.data)
 }
 const defaultPhoto = (req, res) => {
-  return res.sendFile(process.cwd()+defaultImage)
+  return sendDefaultImage(res, defaultImage)
 }
 
 const read = (req, res) => {
@@ -52,138 +37,59 @@ const read = (req, res) => {
 }
 
 const update = async (req, res) => {
-  try {
-    const { fields, files } = await parseMultipart(req)
-    let product = req.product
-    product = extend(product, fields)
-    product.updated = Date.now()
-    attachImage(product, files)
-    const result = await product.save()
-    return res.json(result)
-  } catch (err) {
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  const { fields, files } = await parseMultipartWithMessage(
+    req,
+    'Photo could not be uploaded'
+  )
+  const result = await productService.update(
+    req.product,
+    fields,
+    files,
+    req.shop,
+    req.auth._id
+  )
+  return res.json(result)
 }
 
 const remove = async (req, res) => {
-  try{
-    let product = req.product
-    let deletedProduct = await product.remove()
-    res.json(deletedProduct)
-  
-  } catch (err) {
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  return res.json(await productService.remove(
+    req.product,
+    req.shop,
+    req.auth._id
+  ))
 }
 
 const listByShop = async (req, res) => {
-  try {
-    let products = await Product.find({shop: req.shop._id}).populate('shop', '_id name').select('-image')
-    res.json(products)
-  } catch (err) {
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  return res.json(await productService.findByShop(req.shop._id))
 }
 
 const listLatest = async (req, res) => {
-  try {
-    let products = await Product.find({}).sort('-created').limit(5).populate('shop', '_id name').exec()
-    res.json(products)
-  } catch (err){
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  return res.json(await productService.findLatest())
 }
 
 const listRelated = async (req, res) => {
-  try{
-    let products = await Product.find({ "_id": { "$ne": req.product }, "category": req.product.category}).limit(5).populate('shop', '_id name').exec()
-    res.json(products)
-  } catch (err){
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  return res.json(await productService.findRelated(req.product))
 }
 
 const listCategories = async (req, res) => {
-  try {
-    let products = await Product.distinct('category',{})
-    res.json(products)
-  } catch (err){
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  return res.json(await productService.findCategories())
 }
 
 const list = async (req, res) => {
-  const query = {}
-  if(req.query.search)
-    query.name = {'$regex': req.query.search, '$options': "i"}
-  if(req.query.category && req.query.category != 'All')
-    query.category =  req.query.category
-  try {
-    let products = await Product.find(query).populate('shop', '_id name').select('-image').exec()
-    res.json(products)
-  } catch (err){
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
-}
-
-const decreaseQuantity = async (req, res, next) => {
-  let bulkOps = req.body.order.products.map((item) => {
-    return {
-        "updateOne": {
-            "filter": { "_id": item.product._id } ,
-            "update": { "$inc": {"quantity": -item.quantity} }
-        }
-    }
-   })
-   try {
-     await Product.bulkWrite(bulkOps, {})
-     next()
-   } catch (err){
-      return res.status(400).json({
-        error: "Could not update product"
-      })
-   }
-}
-
-const increaseQuantity = async (req, res, next) => {
-  try {
-    await Product.findByIdAndUpdate(req.product._id, {$inc: {"quantity": req.body.quantity}}, {new: true})
-    .exec()
-      next()
-  } catch (err){
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  return res.json(await productService.search(req.query))
 }
 
 export default {
-  create,
-  productByID,
-  photo,
+  create: asyncHandler(create),
+  productByID: asyncHandler(productByID),
+  photo: asyncHandler(photo),
   defaultPhoto,
   read,
-  update,
-  remove,
-  listByShop,
-  listLatest,
-  listRelated,
-  listCategories,
-  list,
-  decreaseQuantity,
-  increaseQuantity
+  update: asyncHandler(update),
+  remove: asyncHandler(remove),
+  listByShop: asyncHandler(listByShop),
+  listLatest: asyncHandler(listLatest),
+  listRelated: asyncHandler(listRelated),
+  listCategories: asyncHandler(listCategories),
+  list: asyncHandler(list)
 }

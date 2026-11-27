@@ -1,26 +1,25 @@
+import { apiFetch } from '../auth/auth-helper'
+
 const create = async (params, credentials, shop) => {
   try {
-    let response = await fetch('/api/shops/by/'+ params.userId, {
+    return await apiFetch('/shops/by/'+ params.userId, {
       method: 'POST',
       headers: {
-        'Accept': 'application/json',
-        'Authorization': 'Bearer ' + credentials.t
+        'Accept': 'application/json'
       },
       body: shop
     })
-      return response.json()
-    } catch(err) { 
-      console.log(err)
-    }
+  } catch(err) {
+    console.log(err)
+  }
 }
 
 const list = async (signal) => {
   try {
-    let response = await fetch('/api/shops', {
+    return await apiFetch('/shops', {
       method: 'GET',
       signal: signal
     })
-    return response.json()
   }catch(err) {
     console.log(err)
   }
@@ -28,15 +27,13 @@ const list = async (signal) => {
 
 const listByOwner = async (params, credentials, signal) => {
   try {
-    let response = await fetch('/api/shops/by/'+params.userId, {
+    return await apiFetch('/shops/by/'+params.userId, {
       method: 'GET',
       signal: signal,
       headers: {
-        'Accept': 'application/json',
-        'Authorization': 'Bearer ' + credentials.t
+        'Accept': 'application/json'
       }
     })
-    return response.json()
   }catch(err){
     console.log(err)
   }
@@ -44,11 +41,10 @@ const listByOwner = async (params, credentials, signal) => {
 
 const read = async (params, signal) => {
   try {
-    let response = await fetch('/api/shop/' + params.shopId, {
+    return await apiFetch('/shop/' + params.shopId, {
       method: 'GET',
       signal: signal,
     })
-    return response.json()
   }catch(err) {
     console.log(err)
   }
@@ -56,15 +52,13 @@ const read = async (params, signal) => {
 
 const update = async (params, credentials, shop) => {
   try {
-    let response = await fetch('/api/shops/' + params.shopId, {
+    return await apiFetch('/shops/' + params.shopId, {
       method: 'PUT',
       headers: {
-        'Accept': 'application/json',
-        'Authorization': 'Bearer ' + credentials.t
+        'Accept': 'application/json'
       },
       body: shop
     })
-    return response.json()
   } catch(err) {
     console.log(err)
   }
@@ -72,15 +66,13 @@ const update = async (params, credentials, shop) => {
 
 const remove = async (params, credentials) => {
   try {
-    let response = await fetch('/api/shops/' + params.shopId, {
+    return await apiFetch('/shops/' + params.shopId, {
       method: 'DELETE',
       headers: {
         'Accept': 'application/json',
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + credentials.t
+        'Content-Type': 'application/json'
       }
     })
-    return response.json()
   } catch(err) {
     console.log(err)
   }

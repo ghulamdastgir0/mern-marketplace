@@ -36,3 +36,85 @@ test('Stripe SDK usage is isolated from the user controller', () => {
   assert.doesNotMatch(userController, /myStripe/)
   assert.match(paymentService, /from ['"]stripe['"]/)
 })
+
+test('every route parameter has a registered loader', () => {
+  const routeFiles = [
+    'server/routes/auction.routes.js',
+    'server/routes/order.routes.js',
+    'server/routes/product.routes.js',
+    'server/routes/shop.routes.js',
+    'server/routes/user.routes.js'
+  ]
+
+  for (const file of routeFiles) {
+    const source = read(file)
+    const paths = [...source.matchAll(/router\.route\(['"`]([^'"`]+)['"`]\)/g)]
+      .map((match) => match[1])
+    const routeParams = paths.flatMap((routePath) =>
+      [...routePath.matchAll(/:([A-Za-z][A-Za-z0-9_]*)/g)]
+        .map((match) => match[1])
+    )
+    const loaders = new Set(
+      [...source.matchAll(/router\.param\(['"`]([^'"`]+)['"`]/g)]
+        .map((match) => match[1])
+    )
+
+    for (const param of routeParams) {
+      assert.ok(loaders.has(param), `${file} uses :${param} without router.param`)
+    }
+  }
+})
+
+test('application services use repositories instead of importing models', () => {
+  for (const file of [
+    'server/services/auction.service.js',
+    'server/services/order.service.js',
+    'server/services/product.service.js',
+    'server/services/shop.service.js',
+    'server/services/user.service.js'
+  ]) {
+    assert.doesNotMatch(read(file), /from ['"].*\/models\//)
+  }
+})
+
+test('client API modules delegate request handling to apiFetch', () => {
+  for (const file of [
+    'client/auction/api-auction.js',
+    'client/order/api-order.js',
+    'client/product/api-product.js',
+    'client/shop/api-shop.js',
+    'client/user/api-user.js',
+    'client/auth/api-auth.js'
+  ]) {
+    const source = read(file)
+    assert.match(source, /apiFetch/)
+    assert.doesNotMatch(source, /\bfetch\s*\(/)
+    assert.doesNotMatch(source, /response\.json\s*\(/)
+  }
+})
+
+test('shop, product, order, and user controllers delegate persistence to services', () => {
+  for (const [file, service] of [
+    ['server/controllers/shop.controller.js', 'shop.service'],
+    ['server/controllers/product.controller.js', 'product.service'],
+    ['server/controllers/order.controller.js', 'order.service'],
+    ['server/controllers/user.controller.js', 'user.service']
+  ]) {
+    const source = read(file)
+    assert.match(source, new RegExp(service.replace('.', '\\.')))
+    assert.doesNotMatch(source, /from ['"].*\/models\//)
+  }
+})
+
+test('controllers use centralized async errors instead of db error catches', () => {
+  for (const file of [
+    'server/controllers/auction.controller.js',
+    'server/controllers/order.controller.js',
+    'server/controllers/product.controller.js',
+    'server/controllers/shop.controller.js',
+    'server/controllers/user.controller.js'
+  ]) {
+    const source = read(file)
+    assert.doesNotMatch(source, /dbErrorHandler/)
+  }
+})

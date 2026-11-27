@@ -1,26 +1,25 @@
+import { apiFetch } from '../auth/auth-helper'
+
 const create = async (params, credentials, auction) => {
   try {
-    let response = await fetch('/api/auctions/by/'+ params.userId, {
+    return await apiFetch('/auctions/by/'+ params.userId, {
       method: 'POST',
       headers: {
-        'Accept': 'application/json',
-        'Authorization': 'Bearer ' + credentials.t
+        'Accept': 'application/json'
       },
       body: auction
     })
-      return response.json()
-    } catch(err) { 
-      console.log(err)
-    }
+  } catch(err) {
+    console.log(err)
+  }
 }
 
 const listOpen = async (signal) => {
   try {
-    let response = await fetch('/api/auctions', {
+    return await apiFetch('/auctions', {
       method: 'GET',
-      signal: signal
+      signal
     })
-    return response.json()
   }catch(err) {
     console.log(err)
   }
@@ -28,15 +27,13 @@ const listOpen = async (signal) => {
 
 const listBySeller = async (params, credentials, signal) => {
   try {
-    let response = await fetch('/api/auctions/by/'+params.userId, {
+    return await apiFetch('/auctions/by/'+params.userId, {
       method: 'GET',
-      signal: signal,
+      signal,
       headers: {
-        'Accept': 'application/json',
-        'Authorization': 'Bearer ' + credentials.t
+        'Accept': 'application/json'
       }
     })
-    return response.json()
   }catch(err){
     console.log(err)
   }
@@ -44,15 +41,13 @@ const listBySeller = async (params, credentials, signal) => {
 
 const listByBidder = async (params, credentials, signal) => {
   try {
-    let response = await fetch('/api/auctions/bid/'+params.userId, {
+    return await apiFetch('/auctions/bid/'+params.userId, {
       method: 'GET',
-      signal: signal,
+      signal,
       headers: {
-        'Accept': 'application/json',
-        'Authorization': 'Bearer ' + credentials.t
+        'Accept': 'application/json'
       }
     })
-    return response.json()
   }catch(err){
     console.log(err)
   }
@@ -60,11 +55,10 @@ const listByBidder = async (params, credentials, signal) => {
 
 const read = async (params, signal) => {
   try {
-    let response = await fetch('/api/auction/' + params.auctionId, {
+    return await apiFetch('/auction/' + params.auctionId, {
       method: 'GET',
-      signal: signal,
+      signal
     })
-    return response.json()
   }catch(err) {
     console.log(err)
   }
@@ -72,15 +66,13 @@ const read = async (params, signal) => {
 
 const update = async (params, credentials, auction) => {
   try {
-    let response = await fetch('/api/auctions/' + params.auctionId, {
+    return await apiFetch('/auctions/' + params.auctionId, {
       method: 'PUT',
       headers: {
-        'Accept': 'application/json',
-        'Authorization': 'Bearer ' + credentials.t
+        'Accept': 'application/json'
       },
       body: auction
     })
-    return response.json()
   } catch(err) {
     console.log(err)
   }
@@ -88,15 +80,13 @@ const update = async (params, credentials, auction) => {
 
 const remove = async (params, credentials) => {
   try {
-    let response = await fetch('/api/auctions/' + params.auctionId, {
+    return await apiFetch('/auctions/' + params.auctionId, {
       method: 'DELETE',
       headers: {
         'Accept': 'application/json',
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + credentials.t
+        'Content-Type': 'application/json'
       }
     })
-    return response.json()
   } catch(err) {
     console.log(err)
   }

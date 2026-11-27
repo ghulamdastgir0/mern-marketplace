@@ -6,6 +6,7 @@ const ProductSchema = new mongoose.Schema({
     required: 'Name is required'
   },
   image: {
+    storageKey: String,
     data: Buffer,
     contentType: String
   },
@@ -18,11 +19,17 @@ const ProductSchema = new mongoose.Schema({
   },
   quantity: {
     type: Number,
-    required: "Quantity is required"
+    required: 'Quantity is required',
+    min: 0,
+    validate: {
+      validator: Number.isInteger,
+      message: 'Quantity must be a whole number'
+    }
   },
   price: {
     type: Number,
-    required: "Price is required"
+    required: 'Price is required',
+    min: 0
   },
   updated: Date,
   created: {

@@ -1,63 +1,53 @@
-import User from '../models/user.model'
-import jwt from 'jsonwebtoken'
 import expressJwt from 'express-jwt'
 import config from './../config'
 import { hasAuthorization as authorizationGuard } from './../middleware/authorization.middleware'
+import asyncHandler from '../middleware/async-handler'
+import { signIn, AUTH_TOKEN_LIFETIME_SECONDS } from '../services/auth.service'
 
 const signin = async (req, res) => {
-  try {
-    let user = await User.findOne({
-        "email": req.body.email
-      })
+  const { token, user } = await signIn(req.body.email, req.body.password)
+  res.cookie('t', token, {
+    maxAge: AUTH_TOKEN_LIFETIME_SECONDS * 1000,
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: config.env === 'production'
+  })
 
-      if (!user)
-        return res.status('401').json({
-          error: "User not found"
-        })
-
-      if (!user.authenticate(req.body.password)) {
-        return res.status('401').send({
-          error: "Email and password don't match."
-        })
-      }
-
-      const token = jwt.sign({
-        _id: user._id
-      }, config.jwtSecret)
-
-      res.cookie("t", token, {
-        expires: new Date(Date.now() + 9999),
-        httpOnly: true,
-        sameSite: 'lax'
-      })
-
-      return res.json({
-        token,
-        user: {_id: user._id, name: user.name, email: user.email, seller: user.seller}
-      })
-  } catch (err) {
-    return res.status('401').json({
-      error: "Could not sign in"
-    })
-  }
+  return res.json({
+    token,
+    user: {
+      _id: user._id,
+      name: user.name,
+      email: user.email,
+      seller: user.seller
+    }
+  })
 }
 
 const signout = (req, res) => {
-  res.clearCookie("t")
-  return res.status('200').json({
-    message: "signed out"
+  res.clearCookie('t')
+  return res.status(200).json({
+    message: 'signed out'
   })
 }
 
 const requireSignin = expressJwt({
   secret: config.jwtSecret,
-  userProperty: 'auth'
+  userProperty: 'auth',
+  getToken: (req) => {
+    if (req.cookies && req.cookies.t) return req.cookies.t
+    const authorization = req.headers.authorization
+    if (authorization && authorization.startsWith('Bearer ')) {
+      return authorization.slice('Bearer '.length)
+    }
+    return null
+  }
 })
 
 const hasAuthorization = authorizationGuard('profile')
 
 export default {
-  signin,
+  signin: asyncHandler(signin),
   signout,
   requireSignin,
   hasAuthorization

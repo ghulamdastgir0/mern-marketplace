@@ -1,96 +1,84 @@
+import { apiFetch } from '../auth/auth-helper'
 
 const create = async (user) => {
   try {
-      let response = await fetch('/api/users/', {
-        method: 'POST',
-        headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(user)
-      })
-    return await response.json()
-  } catch(err) {
+    return await apiFetch('/users/', {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(user)
+    })
+  } catch (err) {
     console.log(err)
   }
 }
 
 const list = async (signal) => {
   try {
-    let response = await fetch('/api/users/', {
-      method: 'GET',
-      signal: signal,
-    })
-    return await response.json()
-  } catch(err) {
+    return await apiFetch('/users/', { method: 'GET', signal })
+  } catch (err) {
     console.log(err)
   }
 }
 
 const read = async (params, credentials, signal) => {
   try {
-    let response = await fetch('/api/users/' + params.userId, {
+    return await apiFetch('/users/' + params.userId, {
       method: 'GET',
-      signal: signal,
+      signal,
       headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + credentials.t
+        Accept: 'application/json',
+        'Content-Type': 'application/json'
       }
     })
-    return await response.json()
-  } catch(err) {
+  } catch (err) {
     console.log(err)
   }
 }
 
 const update = async (params, credentials, user) => {
   try {
-    let response = await fetch('/api/users/' + params.userId, {
+    return await apiFetch('/users/' + params.userId, {
       method: 'PUT',
       headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + credentials.t
+        Accept: 'application/json',
+        'Content-Type': 'application/json'
       },
       body: JSON.stringify(user)
     })
-    return await response.json()
-  } catch(err) {
+  } catch (err) {
     console.log(err)
   }
 }
 
 const remove = async (params, credentials) => {
   try {
-    let response = await fetch('/api/users/' + params.userId, {
+    return await apiFetch('/users/' + params.userId, {
       method: 'DELETE',
       headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + credentials.t
+        Accept: 'application/json',
+        'Content-Type': 'application/json'
       }
     })
-    return await response.json()
-  } catch(err) {
+  } catch (err) {
     console.log(err)
   }
 }
 
 const stripeUpdate = async (params, credentials, auth_code, signal) => {
   try {
-    let response = await fetch ('/api/stripe_auth/'+params.userId, {
+    return await apiFetch('/stripe_auth/' + params.userId, {
       method: 'PUT',
-      signal: signal,
+      signal,
       headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + credentials.t
+        Accept: 'application/json',
+        'Content-Type': 'application/json'
       },
-      body: JSON.stringify({stripe: auth_code})
+      body: JSON.stringify({ stripe: auth_code })
     })
-    return await response.json()
-  } catch(err) {
+  } catch (err) {
     console.log(err)
   }
 }

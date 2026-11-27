@@ -27,10 +27,13 @@ import theme from './../client/theme'
 import devBundle from './devBundle'
 import serverConfig from './config'
 import errorHandler from './middleware/error.middleware'
+import createPaymentGateway from './integrations/payment.service'
+import { createCorsOptions } from './middleware/cors-options'
 
 const CURRENT_WORKING_DIR = process.cwd()
-const createApp = () => {
+const createApp = ({ paymentGateway = createPaymentGateway() } = {}) => {
   const app = express()
+  app.locals.paymentGateway = paymentGateway
 
   if (serverConfig.env === 'development') devBundle.compile(app)
 
@@ -39,7 +42,7 @@ const createApp = () => {
   app.use(cookieParser())
   app.use(compress())
   app.use(helmet())
-  app.use(cors())
+  app.use(cors(createCorsOptions(serverConfig.env, process.env.CORS_ORIGINS)))
   app.use('/dist', express.static(path.join(CURRENT_WORKING_DIR, 'dist')))
 
   app.use('/', userRoutes)

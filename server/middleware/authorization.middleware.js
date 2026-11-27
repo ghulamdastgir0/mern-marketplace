@@ -1,3 +1,5 @@
+import { ownsResource } from '../domain/ownership'
+
 const strictIdEquals = (left, right) => {
   if (left == null || right == null) return false
   return String(left) === String(right)
@@ -18,9 +20,8 @@ const hasOwner = (resourceProperty, ownerProperty = 'owner') =>
   (req, res, next) => {
     const resource = req[resourceProperty]
     const owner = resource && resource[ownerProperty]
-    const ownerId = owner && owner._id ? owner._id : owner
 
-    if (!req.auth || !strictIdEquals(ownerId, req.auth._id)) {
+    if (!req.auth || !ownsResource(req.auth._id, owner)) {
       return res.status(403).json({ error: 'User is not authorized' })
     }
     return next()
@@ -33,4 +34,20 @@ const isSeller = (req, res, next) => {
   return next()
 }
 
-export { strictIdEquals, hasAuthorization, hasOwner, isSeller }
+const hasOrderAccess = (req, res, next) => {
+  const order = req.order
+  const userId = req.auth && req.auth._id
+  const isBuyer = order && strictIdEquals(order.user, userId)
+  const isShopOwner = order && order.products.some((item) => {
+    const owner = item.shop && item.shop.owner
+    const ownerId = owner && owner._id ? owner._id : owner
+    return strictIdEquals(ownerId, userId)
+  })
+
+  if (!isBuyer && !isShopOwner) {
+    return res.status(403).json({ error: 'User is not authorized' })
+  }
+  return next()
+}
+
+export { strictIdEquals, hasAuthorization, hasOwner, hasOrderAccess, isSeller }

@@ -1,50 +1,51 @@
 import Auction from '../models/auction.model'
 import extend from 'lodash/extend'
-import errorHandler from '../helpers/dbErrorHandler'
-import { parseMultipart, attachImage } from '../utils/image.service'
+import pick from 'lodash/pick'
+import {
+  parseMultipartWithMessage,
+  attachImage,
+  sendDefaultImage
+} from '../utils/image.service'
 import defaultImage from './../../client/assets/images/default.png'
 import { hasOwner } from '../middleware/authorization.middleware'
+import asyncHandler from '../middleware/async-handler'
+import AppError from '../errors/app-error'
+import { readImage } from '../utils/image-storage'
+import auctionService from '../services/auction.service'
 
 const create = async (req, res) => {
-  try {
-    const { fields, files } = await parseMultipart(req)
-    let auction = new Auction(fields)
-    auction.seller = req.profile
-    attachImage(auction, files)
-    const result = await auction.save()
-    return res.status(200).json(result)
-  } catch (err) {
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  const { fields, files } = await parseMultipartWithMessage(
+    req,
+    'Image could not be uploaded'
+  )
+  const auction = new Auction(pick(fields, [
+    'itemName',
+    'description',
+    'startingBid',
+    'bidStart',
+    'bidEnd'
+  ]))
+  auction.seller = req.profile
+  await attachImage(auction, files)
+  const result = await auction.save()
+  return res.status(200).json(result)
 }
 
 const auctionByID = async (req, res, next, id) => {
-  try {
-    let auction = await Auction.findById(id).populate('seller', '_id name').populate('bids.bidder', '_id name').exec()
-    if (!auction)
-      return res.status('400').json({
-        error: "Auction not found"
-      })
-    req.auction = auction
-    next()
-  } catch (err) {
-    return res.status('400').json({
-      error: "Could not retrieve auction"
-    })
-  }
+  const auction = await auctionService.findById(id)
+  if (!auction) throw new AppError(400, 'Auction not found')
+  req.auction = auction
+  return next()
 }
 
-const photo = (req, res, next) => {
-  if(req.auction.image.data){
-    res.set("Content-Type", req.auction.image.contentType)
-    return res.send(req.auction.image.data)
-  }
-  next()
+const photo = async (req, res, next) => {
+  const image = await readImage(req.auction.image)
+  if (!image) return next()
+  res.set('Content-Type', image.contentType)
+  return res.send(image.data)
 }
 const defaultPhoto = (req, res) => {
-  return res.sendFile(process.cwd()+defaultImage)
+  return sendDefaultImage(res, defaultImage)
 }
 
 const read = (req, res) => {
@@ -53,78 +54,53 @@ const read = (req, res) => {
 }
 
 const update = async (req, res) => {
-  try {
-    const { fields, files } = await parseMultipart(req)
-    let auction = req.auction
-    auction = extend(auction, fields)
-    auction.updated = Date.now()
-    attachImage(auction, files)
-    const result = await auction.save()
-    return res.json(result)
-  } catch (err) {
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  const { fields, files } = await parseMultipartWithMessage(
+    req,
+    'Photo could not be uploaded'
+  )
+  let auction = req.auction
+  auction = extend(auction, pick(fields, [
+    'itemName',
+    'description',
+    'startingBid',
+    'bidStart',
+    'bidEnd'
+  ]))
+  auction.updated = Date.now()
+  await attachImage(auction, files)
+  const result = await auction.save()
+  return res.json(result)
 }
 
 const remove = async (req, res) => {
-  try {
-    let auction = req.auction
-    let deletedAuction = await auction.remove()
-    return res.json(deletedAuction)
-  } catch (err) {
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }  
+  const deletedAuction = await auctionService.remove(req.auction)
+  return res.json(deletedAuction)
 }
 
 const listOpen = async (req, res) => {
-  try {
-    let auctions = await Auction.find({ 'bidEnd': { $gt: new Date() }}).sort('bidStart').populate('seller', '_id name').populate('bids.bidder', '_id name')
-    res.json(auctions)
-  } catch (err){
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  return res.json(await auctionService.listOpen())
 }
 
 
 const listBySeller = async (req, res) => {
-  try {
-    let auctions = await Auction.find({seller: req.profile._id}).populate('seller', '_id name').populate('bids.bidder', '_id name')
-    res.json(auctions)
-  } catch (err){
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  return res.json(await auctionService.listBySeller(req.profile._id))
 }
 const listByBidder = async (req, res) => {
-  try {
-    let auctions = await Auction.find({'bids.bidder': req.profile._id}).populate('seller', '_id name').populate('bids.bidder', '_id name')
-    res.json(auctions)
-  } catch (err){
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  return res.json(await auctionService.listByBidder(req.profile._id))
 }
 
 const isSeller = hasOwner('auction', 'seller')
 
 export default {
-  create,
-  auctionByID,
-  photo,
+  create: asyncHandler(create),
+  auctionByID: asyncHandler(auctionByID),
+  photo: asyncHandler(photo),
   defaultPhoto,
-  listOpen,
-  listBySeller,
-  listByBidder,
+  listOpen: asyncHandler(listOpen),
+  listBySeller: asyncHandler(listBySeller),
+  listByBidder: asyncHandler(listByBidder),
   read,
-  update,
+  update: asyncHandler(update),
   isSeller,
-  remove
+  remove: asyncHandler(remove)
 }

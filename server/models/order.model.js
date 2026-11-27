@@ -1,15 +1,33 @@
 import mongoose from 'mongoose'
-const CartItemSchema = new mongoose.Schema({
-  product: {type: mongoose.Schema.ObjectId, ref: 'Product'},
-  quantity: Number,
-  shop: {type: mongoose.Schema.ObjectId, ref: 'Shop'},
+const OrderLineSchema = new mongoose.Schema({
+  product: { type: mongoose.Schema.ObjectId, ref: 'Product' },
+  productName: { type: String, required: 'Product name is required' },
+  unitPrice: { type: Number, min: 0, required: 'Unit price is required' },
+  quantity: {
+    type: Number,
+    required: 'Quantity is required',
+    min: 1,
+    validate: {
+      validator: Number.isInteger,
+      message: 'Quantity must be a whole number'
+    }
+  },
+  shop: { type: mongoose.Schema.ObjectId, ref: 'Shop' },
   status: {type: String,
     default: 'Not processed',
     enum: ['Not processed' , 'Processing', 'Shipped', 'Delivered', 'Cancelled']}
 })
-const CartItem = mongoose.model('CartItem', CartItemSchema)
+
+const DeliveryAddressSchema = new mongoose.Schema({
+  street: { type: String, required: 'Street is required' },
+  city: { type: String, required: 'City is required' },
+  state: String,
+  zipcode: { type: String, required: 'Zip Code is required' },
+  country: { type: String, required: 'Country is required' }
+}, { _id: false })
+
 const OrderSchema = new mongoose.Schema({
-  products: [CartItemSchema],
+  products: [OrderLineSchema],
   customer_name: {
     type: String,
     trim: true,
@@ -22,13 +40,19 @@ const OrderSchema = new mongoose.Schema({
     required: 'Email is required'
   },
   delivery_address: {
-    street: {type: String, required: 'Street is required'},
-    city: {type: String, required: 'City is required'},
-    state: {type: String},
-    zipcode: {type: String, required: 'Zip Code is required'},
-    country: {type: String, required: 'Country is required'}
+    type: DeliveryAddressSchema,
+    required: function () { return !this.auction }
   },
-  payment_id: {},
+  payment_id: String,
+  payment_status: {
+    type: String,
+    enum: ['pending', 'paid'],
+    default: 'pending'
+  },
+  auction: {
+    type: mongoose.Schema.ObjectId,
+    ref: 'Auction'
+  },
   updated: Date,
   created: {
     type: Date,
@@ -37,6 +61,8 @@ const OrderSchema = new mongoose.Schema({
   user: {type: mongoose.Schema.ObjectId, ref: 'User'}
 })
 
+OrderSchema.index({ auction: 1 }, { unique: true, sparse: true })
+
 const Order = mongoose.model('Order', OrderSchema)
 
-export {Order, CartItem}
+export { Order, OrderLineSchema }

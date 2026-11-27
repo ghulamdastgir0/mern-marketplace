@@ -1,6 +1,11 @@
+import { apiFetch } from './auth-helper'
+
 const signin = async (user) => {
   try {
-    let response = await fetch('/auth/signin/', {
+    return await apiFetch('/auth/signin/', {
+      useApiBase: false,
+      includeAuth: false,
+      handleUnauthorizedResponse: false,
       method: 'POST',
       headers: {
         'Accept': 'application/json',
@@ -9,7 +14,6 @@ const signin = async (user) => {
       credentials: 'include',
       body: JSON.stringify(user)
     })
-    return await response.json()
   } catch(err) {
     console.log(err)
   }
@@ -17,8 +21,12 @@ const signin = async (user) => {
 
 const signout = async () => {
   try {
-    let response = await fetch('/auth/signout/', { method: 'GET' })
-    return await response.json()
+    return await apiFetch('/auth/signout/', {
+      useApiBase: false,
+      includeAuth: false,
+      handleUnauthorizedResponse: false,
+      method: 'GET'
+    })
   } catch(err) {
     console.log(err)
   }

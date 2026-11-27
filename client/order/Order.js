@@ -136,19 +136,22 @@ export default function Order({match}) {
             <Grid item xs={7} sm={7}>
                 <Card className={classes.innerCardItems}>
                   {order.products.map((item, i) => {
+                    const hasCatalogProduct = item.product && item.product._id
                     return  <span key={i}>
                       <Card className={classes.cart} >
-                        <CardMedia
+                        {hasCatalogProduct && <CardMedia
                           className={classes.cover}
-                          image={'/api/product/image/'+item.product._id}
+                          image={'/api/product/image/' + item.product._id}
                           title={item.product.name}
-                        />
+                        />}
                         <div className={classes.details}>
                           <CardContent className={classes.content}>
-                            <Link to={'/product/'+item.product._id}><Typography type="title" component="h3" className={classes.productTitle} color="primary">{item.product.name}</Typography></Link>
+                            {hasCatalogProduct
+                              ? <Link to={'/product/' + item.product._id}><Typography type="title" component="h3" className={classes.productTitle} color="primary">{item.product.name}</Typography></Link>
+                              : <Typography type="title" component="h3" className={classes.productTitle} color="primary">{item.product.name}</Typography>}
                             <Typography type="subheading" component="h3" className={classes.itemShop} color="primary">$ {item.product.price} x {item.quantity}</Typography>
                             <span className={classes.itemTotal}>${item.product.price * item.quantity}</span>
-                            <span className={classes.itemShop}>Shop: {item.shop.name}</span>
+                            {item.shop && <span className={classes.itemShop}>Shop: {item.shop.name}</span>}
                             <Typography type="subheading" component="h3" color={item.status == "Cancelled" ? "error":"secondary"}>Status: {item.status}</Typography>
                           </CardContent>
                         </div>
@@ -171,9 +174,15 @@ export default function Order({match}) {
                 <br/>
                 <Divider/>
                 <br/>
-                <Typography type="subheading" component="h3" className={classes.itemShop} color="primary">{order.delivery_address.street}</Typography>
-                <Typography type="subheading" component="h3" className={classes.itemShop} color="primary">{order.delivery_address.city}, {order.delivery_address.state} {order.delivery_address.zipcode}</Typography>
-                <Typography type="subheading" component="h3" className={classes.itemShop} color="primary">{order.delivery_address.country}</Typography><br/>
+                {order.delivery_address
+                  ? <React.Fragment>
+                    <Typography type="subheading" component="h3" className={classes.itemShop} color="primary">{order.delivery_address.street}</Typography>
+                    <Typography type="subheading" component="h3" className={classes.itemShop} color="primary">{order.delivery_address.city}, {order.delivery_address.state} {order.delivery_address.zipcode}</Typography>
+                    <Typography type="subheading" component="h3" className={classes.itemShop} color="primary">{order.delivery_address.country}</Typography><br/>
+                  </React.Fragment>
+                  : <Typography type="subheading" component="h3" className={classes.itemShop} color="primary">Shipping details pending from auction winner.</Typography>}
+                {order.auction && order.payment_status === 'pending' &&
+                  <Typography type="subheading" component="h3" className={classes.itemShop} color="primary">Payment details pending.</Typography>}
                 <Typography type="subheading" component="h3" className={classes.thanks} color="primary">Thank you for shopping with us! <br/>You can track the status of your purchased items on this page.</Typography>
               </Card>
             </Grid>

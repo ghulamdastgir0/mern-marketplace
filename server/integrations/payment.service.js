@@ -41,7 +41,7 @@ const createPaymentGateway = (config = serverConfig.stripe) => {
       )
       return client.charges.create(
         {
-          amount: amount * 100,
+          amount,
           currency: 'usd',
           source: token.id
         },

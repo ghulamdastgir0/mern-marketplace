@@ -6,6 +6,7 @@ const ShopSchema = new mongoose.Schema({
     required: 'Name is required'
   },
   image: {
+    storageKey: String,
     data: Buffer,
     contentType: String
   },

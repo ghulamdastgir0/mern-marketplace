@@ -10,6 +10,7 @@ const AuctionSchema = new mongoose.Schema({
     trim: true
   },
   image: {
+    storageKey: String,
     data: Buffer,
     contentType: String
   },
@@ -30,12 +31,17 @@ const AuctionSchema = new mongoose.Schema({
     type: mongoose.Schema.ObjectId, 
     ref: 'User'
   },
-  startingBid: { type: Number, default: 0 },
-  bids: [{
-    bidder: {type: mongoose.Schema.ObjectId, ref: 'User'},
-    bid: Number,
-    time: Date
-  }]
+  startingBid: { type: Number, default: 0, min: 0 },
+  highestBid: { type: Number, min: 0 },
+  highestBidder: { type: mongoose.Schema.ObjectId, ref: 'User' },
+  bids: [{ type: mongoose.Schema.ObjectId, ref: 'Bid' }],
+  settlementStatus: {
+    type: String,
+    enum: ['pending', 'processing', 'settled', 'no_winner'],
+    default: 'pending'
+  },
+  settlementClaimedAt: Date,
+  winningOrder: { type: mongoose.Schema.ObjectId, ref: 'Order' }
 })
 
 export default mongoose.model('Auction', AuctionSchema)

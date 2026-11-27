@@ -1,89 +1,58 @@
-import {Order, CartItem} from '../models/order.model'
-import errorHandler from './../helpers/dbErrorHandler'
+import asyncHandler from '../middleware/async-handler'
+import * as orderService from '../services/order.service'
 
 const create = async (req, res) => {
-  try {
-    req.body.order.user = req.profile
-    let order = new Order(req.body.order)
-    let result = await order.save()
-    res.status(200).json(result)
-  } catch (err){
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  const result = await orderService.create(req.body.order, req.profile)
+  return res.status(200).json(result)
 }
 
 const listByShop = async (req, res) => {
-  try {
-    let orders = await Order.find({"products.shop": req.shop._id})
-      .populate({path: 'products.product', select: '_id name price'})
-      .sort('-created')
-      .exec()
-    res.json(orders)
-  } catch (err){
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  return res.json(await orderService.findByShop(req.shop._id))
 }
 
 const update = async (req, res) => {
-  try {
-    let order = await Order.updateOne({'products._id':req.body.cartItemId}, {
-        'products.$.status': req.body.status
-    })
-      res.json(order)
-  } catch (err){
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  const result = await orderService.updateStatus(
+    req.shop._id,
+    req.body.cartItemId,
+    req.body.status
+  )
+  return res.json(result)
+}
+
+const cancelItem = async (req, res) => {
+  const result = await orderService.cancelItem(
+    req.order,
+    req.shop,
+    req.product,
+    req.body.cartItemId
+  )
+  return res.json(result)
 }
 
 const getStatusValues = (req, res) => {
-  res.json(CartItem.schema.path('status').enumValues)
+  return res.json(orderService.getStatusValues())
 }
 
 const orderByID = async (req, res, next, id) => {
-  try {
-    let order = await Order.findById(id).populate('products.product', 'name price').populate('products.shop', 'name').exec()
-    if (!order)
-      return res.status('400').json({
-        error: "Order not found"
-      })
-    req.order = order
-    next()
-  } catch (err){
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  req.order = await orderService.findById(id)
+  return next()
 }
 
 const listByUser = async (req, res) => {
-  try{
-    let orders = await Order.find({ "user": req.profile._id })
-        .sort('-created')
-        .exec()
-    res.json(orders)
-  } catch (err){
-    return res.status(400).json({
-      error: errorHandler.getErrorMessage(err)
-    })
-  }
+  return res.json(await orderService.findByUser(req.profile._id))
 }
 
 const read = (req, res) => {
-  return res.json(req.order)
+  return res.json(orderService.toPublicOrder(req.order))
 }
 
 export default {
-  create,
-  listByShop,
-  update,
+  create: asyncHandler(create),
+  listByShop: asyncHandler(listByShop),
+  update: asyncHandler(update),
+  cancelItem: asyncHandler(cancelItem),
   getStatusValues,
-  orderByID,
-  listByUser,
+  orderByID: asyncHandler(orderByID),
+  listByUser: asyncHandler(listByUser),
   read
 }

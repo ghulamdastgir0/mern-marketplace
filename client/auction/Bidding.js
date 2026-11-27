@@ -1,4 +1,4 @@
-import React, {useState, useEffect}  from 'react'
+import React, {useState, useEffect, useRef}  from 'react'
 import Button from '@material-ui/core/Button'
 import TextField from '@material-ui/core/TextField'
 import Typography from '@material-ui/core/Typography'
@@ -7,7 +7,6 @@ import Grid from '@material-ui/core/Grid'
 import {makeStyles} from '@material-ui/core/styles'
 
 const io = require('socket.io-client')
-const socket = io()
 
 const useStyles = makeStyles(theme => ({
     bidHistory: {
@@ -30,38 +29,46 @@ const useStyles = makeStyles(theme => ({
 export default function Bidding (props) {
     const classes = useStyles()
     const [bid, setBid] = useState('')
+    const [error, setError] = useState('')
+    const socketRef = useRef(null)
 
     const jwt = auth.isAuthenticated()
+    const token = jwt && jwt.token
 
     useEffect(() => {
+        if (!token) return undefined
+        const socket = io({query: {token}})
+        socketRef.current = socket
         socket.emit('join auction room', {room: props.auction._id})
+        socket.on('new bid', payload => {
+          props.updateBids(payload)
+        })
+        socket.on('bid rejected', payload => {
+          setError(payload.reason)
+        })
         return () => {
             socket.emit('leave auction room', {
               room: props.auction._id
             })
-          }
-    }, [])
-
-    useEffect(() => {
-        socket.on('new bid', payload => {
-          props.updateBids(payload)
-        })
-        return () => {
             socket.off('new bid')
-        }
-    })
+            socket.off('bid rejected')
+            socket.disconnect()
+            socketRef.current = null
+          }
+    }, [props.auction._id, token])
     const handleChange = event => {
         setBid(event.target.value)
     }
     const placeBid = () => {
-        let newBid = {
-            bid: bid,
-            time: new Date(),
-            bidder: jwt.user
+        const socket = socketRef.current
+        if (!socket) {
+            setError('Sign in to place a bid')
+            return
         }
+        setError('')
         socket.emit('new bid', {
             room: props.auction._id,
-            bidInfo:  newBid
+            bidInfo: {bid: Number(bid)}
         })
         setBid('')
     }
@@ -69,6 +76,7 @@ export default function Bidding (props) {
     return(
         <div>
             {!props.justEnded && new Date() < new Date(props.auction.bidEnd) && <div className={classes.placeForm}>
+                {error && <Typography color="error">{error}</Typography>}
                 <TextField id="bid" label="Your Bid ($)"  
                         value={bid} onChange={handleChange} 
                         type="number" margin="normal"
