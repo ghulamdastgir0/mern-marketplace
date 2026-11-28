@@ -49,7 +49,7 @@ export default function MyShops(){
     const signal = abortController.signal
     listByOwner({
       userId: jwt.user._id
-    }, {t: jwt.token}, signal).then((data) => {
+    }, {token: jwt.token}, signal).then((data) => {
       if (data.error) {
         setRedirectToSignin(true)
       } else {

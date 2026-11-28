@@ -1,6 +1,6 @@
 # MERN Marketplace Refactoring Report
 
-**Summary:** 34 structural defects completed; D-30 recorded as future upgrade work.
+**Summary:** 34 of 35 original defects are complete; D-30 remains future upgrade work. D-11/D-33 and D-27 are partially complete with explicit known limitations. Added regressions/exceptions are separately recorded and tested.
 
 ## A. Original architecture
 
@@ -15,7 +15,7 @@ Major limitations included duplicated `formidable` upload code, separate HTTP/So
 - Controllers handle HTTP and Socket.IO boundaries; resource services in `server/services/` include `auction.service.js`, `auction-maintenance.js`, `auth.service.js`, `credential.service.js`, `user.service.js`, `shop.service.js`, `product.service.js`, and `order.service.js`. Stripe SDK communication remains isolated in the payment integration service.
 - Services use `server/repositories/` for persistence operations; Mongoose models are under `server/models/`, including the separate `bid.model.js`.
 - `server/domain/` contains database-independent ownership, order-line transition/cancellation, and charge-amount rules.
-- `server/utils/image.service.js` handles upload parsing and attachment; `server/utils/image-storage.js` provides the replaceable image-storage adapter.
+- `server/utils/image.service.js` handles upload parsing/attachment, `server/utils/image-response.js` restores the legacy JSON image shape, and `server/utils/image-storage.js` provides the replaceable storage adapter.
 - `server/errors/` contains `AppError`; `server/middleware/async-handler.js` forwards async failures to centralized error middleware.
 - Phase 3 migration and rollback scripts are under `server/migrations/phase3/` for order snapshots, field normalization, auction settlement, bid migration, and image migration.
 - `createApp({ paymentGateway })` injects the payment gateway through app locals; the user controller does not instantiate it during module import.
@@ -28,8 +28,6 @@ The table records behavior-preserving refactoring only. Behavior-changing securi
 | Original ID | Title | Affected files | Refactoring performed | New modules | Verification | Status |
 |---|---|---|---|---|---|---|
 | D-02 | Auction rules split across two transports | auction.controller.js, bidding.controller.js | Routed Socket.IO bids through AuctionService | auction.service.js | Architecture test; build | Completed |
-| D-05 | Server secrets shipped in browser bundle | config/config.js, Profile.js, Cart.js | Removed private values from browser config and added server-only config | server/config/index.js | Architecture test; build | Completed |
-| D-10 | Cookie typo and duplicate auth transport | `server/controllers/auth.controller.js`, `client/auth/auth-helper.js`, client API modules | Completed with documented exception: both cookie and Bearer transports remain. The SPA uses Bearer through `apiFetch`; the HttpOnly `SameSite=Lax` cookie is a same-origin fallback. State-changing routes accept cookie-only requests; no CSRF token or Origin validation is present. | — | Bearer and cookie-only protected requests, including a cookie-only profile update | Completed |
 | D-12 | Stripe logic in user controller | user.controller.js | Extracted Stripe OAuth/customer/charge operations | payment.service.js | Architecture test; build | Completed |
 | D-13 | Missing awaits and missing returns | order/product/shop/user controllers and services; bidding/payment flows | Awaited saves/removals/stock changes and returned async middleware results so failures reach Express error handling | Resource services/repositories and `server/middleware/async-handler.js` | Order placement, Stripe OAuth/charge, cancellation, and dependent-delete integration tests | Completed |
 | D-14 | User is a god entity | `server/models/user.model.js`, user/auth services | Moved password hashing, bcrypt/legacy verification, and rehash-on-login into `credential.service.js`; User remains persistence and validation, with the schema unchanged | `server/services/credential.service.js` | Legacy-hash login and new bcrypt-password integration tests | Completed |
@@ -40,32 +38,49 @@ The table records behavior-preserving refactoring only. Behavior-changing securi
 | D-19 | Duplicated upload and field code | shop/product/auction controllers | Centralized multipart parsing, image attachment, and default-image resolution | `server/utils/image.service.js` | Upload-error and default-photo route integration tests | Completed |
 | D-20 | Duplicated authorization guards | auth/shop/auction/user controllers | Added strict-ID authorization guard factories | authorization.middleware.js | Architecture test; build | Completed |
 | D-21 | Environment/payment variation | config, express, devBundle, Stripe integration | Separated public/private config and conditionally loaded dev bundle | server/config/index.js, payment.service.js | Build | Completed |
-| D-28 | No automated tests | package.json, test/ | Expanded route characterization for public/protected routes, success/401/403/validation behavior; added Jest coverage reporting and architecture checks | `test/helpers/*`, `test/integration/*`, `test/architecture.test.js` | Final `npm test`: 56 Jest tests and 9 architecture tests; 90.26% statements | Completed |
+| D-28 | No automated tests | package.json, test/ | Expanded route characterization for public/protected routes, success/401/403/validation behavior; added Jest coverage reporting and architecture checks | `test/helpers/*`, `test/integration/*`, `test/compat/*`, `test/architecture.test.js` | Full run: 7 Jest suites/71 tests and 12 architecture tests passed; coverage was re-measured | Completed |
 | D-29 | Hidden singleton/global state | server.js, express.js, Stripe integration, user.controller.js | Added app factory injection and removed import-time gateway construction | createApp, createPaymentGateway | `createApp receives the configured payment gateway`; build | Completed |
 | D-31 | Repeated errors/inconsistent statuses | controllers and middleware | Added `AppError` and `asyncHandler`; sign-in errors now flow through central middleware while preserving all three established 401 responses; CRUD controllers no longer duplicate database-error catches | `server/errors/app-error.js`, `server/middleware/async-handler.js`, `server/services/auth.service.js` | Missing-user, invalid-password, and unexpected sign-in error tests; route integration suite | Completed |
 | D-32 | Client duplication/scattered auth | client API modules and auth helper | Centralized `/api` base path, Bearer header lookup, JSON parsing, and 401 sign-out behavior in `apiFetch`; auth endpoints use the same helper | `client/auth/auth-helper.js` | Shared helper unit test and API-module architecture check | Completed |
 | D-35 | Anemic domain model | resource controllers and services | Added pure ownership, order-line transition/cancellation, and charge-amount rules; resource services call these helpers while persistence remains in repositories | `server/domain/ownership.js`, `server/domain/order-line.js`, `server/domain/charge.js` | Database-free domain-rule unit tests; service integration tests | Completed |
 
-### Behavior-changing fixes (Phases 2-3)
+### Partial rows: inventory before structural work
 
-| ID | Title | Affected files | Change and verification | Status |
-|---|---|---|---|---|
-| D-01 | Auction bidding trusts the client | `server/controllers/bidding.controller.js`, `server/services/auction.service.js`, `client/auction/Bidding.js`, `test/integration/marketplace.test.js` | Authenticate Socket.IO connections; derive bidder from verified identity; atomically validate timing, seller, minimum/current bid, and amount. Socket tests cover authentication, acceptance, and rejection without broadcast. | Completed |
-| D-03 | Unsafe checkout stock changes and cancellation | `server/routes/order.routes.js`, order/product controllers, services and repositories, client order API/components, tests | Reserve stock with a quantity filter, aggregate duplicate lines, compensate failures, derive cancel quantity from saved order data, and prevent repeat cancellation/status changes/charging cancelled lines. Stock, rollback, tampering, and cancellation regressions pass. | Completed |
-| D-04 | Client-controlled charge amount and incomplete charge authorization | `server/services/user.service.js`, `server/controllers/user.controller.js`, `server/integrations/payment.service.js`, tests | Calculate cents from saved price/quantity; verify Stripe profile owns the shop; reject cross-shop and cancelled order lines. Charge authorization/pricing regressions pass. | Completed |
-| D-06 | Mass assignment of privileged fields | User/shop/product/auction controllers; `test/integration/marketplace.test.js` | Apply operation-specific allow-lists; transfer Stripe OAuth data outside the request body. Mass-assignment integration cases pass. | Completed |
-| D-07 | Order status update weakly scoped | `server/controllers/order.controller.js`, `server/repositories/order.repository.js`, tests | Scope line updates by cart item and shop, validate enum status, and reject no-match updates. Shop-scope/status tests pass. | Completed |
-| D-08 | Weak credentials/secrets | `server/config/index.js`, `server/services/credential.service.js`, `server/models/user.model.js`, auth controller/service, client auth modules, tests | Keep production secret checks and seven-day JWT expiry; bcrypt new passwords and transparently migrate legacy hashes. New/legacy password tests pass. | Completed |
-| D-09 | Unrestricted CORS | `server/express.js`, `server/middleware/cors-options.js`, `test/integration/cors.test.js` | Apply `CORS_ORIGINS`; production defaults to no cross-origin permission, non-production preserves permissive behavior. CORS tests pass. | Completed |
-| D-11 | Public user list exposes personal data | `server/routes/user.routes.js`, `server/controllers/user.controller.js`, tests | Require sign-in and return only public profile fields. Unauthorized and whitelist tests pass. | Completed |
-| D-22 | Order lines lack purchase-time snapshots | Order models/services, `server/migrations/phase3/backfill-order-line-snapshots.js`, tests | Persist catalog name/price snapshots; charges use saved prices; historical values require explicit mapping. Snapshot/tampering tests pass. | Completed |
-| D-23 | Redundant and weakly typed data | User/product/order/auction/bid models and `server/migrations/phase3/normalize-model-fields.js` | Add numeric/string types and validators for quantity, price, bids, order lines, and payment identifiers. Validation and migration syntax checks pass. | Completed |
-| D-24 | Auctions are not linked to orders | Auction/order models, repositories/services, `server/services/auction-maintenance.js`, `server/server.js`, client order view, migration, tests | Scheduled worker skips overlapping local runs; atomic database claims prevent competing workers from taking the same auction, with five-minute stale-claim recovery. It idempotently creates one unpaid winner order. Concurrent claim, settlement, and stale-claim tests pass. Address/payment follow-up is manual; no automatic charge. | Completed |
-| D-25 | Embedded bids weak structure | Auction/Bid models, repositories/services, `server/migrations/phase3/migrate-bids-to-collection.js`, tests | Store referenced Bid documents, preserve atomic bid compare-and-set, and reconcile pending/orphaned outbox entries. Socket and reconciliation tests pass. | Completed |
-| D-26 | Binary images in documents | Image models/services and `server/migrations/phase3/migrate-images-to-disk.js` | Store images under `IMAGE_STORAGE_DIR`, retain legacy read fallback, preserve photo routes, and provide checksum/backup migration. Upload/photo tests pass. | Completed |
-| D-27 | Deletes can orphan dependent records | User/shop/product/auction services and repositories, tests | Reject dependent deletes with 409, including auctions linked to orders. Dependent-delete tests pass. | Completed |
-| D-33 | Missing authorization on order and user endpoints | Authorization middleware, order/user routes/controllers, `client/user/Profile.js`, tests | Protect buyer order access and same-user list/placement; return a public profile whitelist. Authorization tests pass. | Completed |
-| D-34 | User input used as a regular expression | `server/services/product.service.js`, tests | Escape regex metacharacters and cap search length at 100; literal-metacharacter and long-input tests pass. | Completed |
+| Row | What remained before this pass |
+|---|---|
+| D-07 | Status update code had reached the order service/repository, but the report overstated general transition validation. The implementation validates a status value and blocks `Cancelled`; it does not implement a full transition machine. |
+| D-08 | Password/JWT structure was mostly extracted, but auth used a cookie fallback not present in the original Bearer-only `requireSignin`. The fallback was removed. |
+| D-11 | Public/private profile and order authorization was partially implemented; private protection is not complete for every data surface. |
+| D-27 | Delete dependence checks existed for only selected dependents. Bid records and auction image files were left behind; those limitations remain documented. |
+| D-28 | Database-backed test infrastructure existed, but MongoDB 4.2.17 download and full 44-test execution remained environment-dependent. |
+| D-33 | User/order reads had partial protection. Signed-in users can still read another user's public profile, and `/api/auctions/bid/:userId` remains public. |
+| D-35 | Domain helpers existed for ownership, order lines, and charges, but controller/service and repository boundaries still needed final auction cleanup and direct-model removal. |
+
+### Deliberate behavior changes
+
+The behavior-change register below is repeated in [docs/BEHAVIOR_CHANGES.md](docs/BEHAVIOR_CHANGES.md). These are security, correctness, or explicitly opt-in feature changes—not refactoring. No legacy insecure mode is available.
+
+| Defect | Original behavior (file:line at `bf3fc45`) | Current deliberate behavior | Reason | Client impact | Verification |
+|---|---|---|---|---|---|
+| D-01 | Unauthenticated socket bids trusted client bidder/time (`server/controllers/bidding.controller.js:5-27`; `client/auction/Bidding.js:56-65`). | Verify JWT, derive bidder/time server-side, validate auction eligibility, and reject invalid bids. | SECURITY | Signed-in users need a valid token; rejection is visible. | Socket auth, rejection, and broadcast tests. |
+| D-03 | Checkout decremented stock unconditionally; cancellation used body quantity (`server/routes/order.routes.js:22-23`; `server/controllers/product.controller.js:167-187`). | Original cancel URL restored; stock is checked and rollback compensated; cancellation derives saved quantity and prevents repeats. | CORRECTNESS | Insufficient inventory is rejected; body quantity is ignored. | Checkout rollback/stock and cancellation integration tests; compatibility URL test. |
+| D-04 | Client-provided charge amount was multiplied by 100 (`server/controllers/user.controller.js:161-164`). | Charge from saved order data and verify the Stripe account owns the shop. | SECURITY | Client amount is ignored; cross-shop charge is rejected. | Saved-price and wrong-owner charge tests. |
+| D-05 | Private values were exposed in browser config (`config/config.js:4-12`). | Keep secrets server-side and expose only public values. | SECURITY | Public Stripe values remain; private values are not bundled. | Architecture test and build. |
+| D-06 | Create/update copied request fields onto user/shop/product/auction documents (`server/controllers/user.controller.js:11,63`; `server/controllers/shop.controller.js:17,76`; `server/controllers/product.controller.js:17,76`; `server/controllers/auction.controller.js:17,76`). | Use resource field allow-lists. | SECURITY | Unsupported/privileged fields are ignored. | Mass-assignment integration tests. |
+| D-07 | Status update matched a line by ID and accepted any supplied status (`server/controllers/order.controller.js:32-35`). | Scope updates by shop and validate the status value; `Cancelled` is blocked here. No allowed-transition machine is claimed. | CORRECTNESS/SECURITY | Invalid and cross-shop updates fail. | Status-scope integration test. |
+| D-08 | Tokens had no expiry and cookies lacked secure options (`server/controllers/auth.controller.js:23-29`); production secrets were not required. | Expiring JWTs, secure cookie options, production secret validation, bcrypt with legacy-hash migration. The default JWT secret still applies outside production. | SECURITY | Existing passwords still work; sessions expire; production requires secrets. | Password, Bearer/cookie/token, and security-config tests. |
+| D-09 | `cors()` allowed all origins (`server/express.js:42-43`). | Use `CORS_ORIGINS`; production defaults to same-origin only. | SECURITY | Cross-origin clients need an allow-list entry. | CORS tests. |
+| D-10 | The original `requireSignin` read only the Bearer header (`server/controllers/auth.controller.js:49-52`); the sign-in cookie was set but not read. | The cookie fallback was removed; only Bearer authenticates protected REST requests. | SECURITY | A cookie alone no longer authenticates. | Bearer-only and cookie-rejection tests. |
+| D-11, D-33 | User listing was public; order reads/lists had weaker ownership checks (`server/routes/user.routes.js:7-14`; `server/routes/order.routes.js:16-32`). | Protect the implemented private user/order surfaces and return public profile fields only. Signed-in users can still read another user's public profile, and the auction-bidder listing remains unauthenticated. | SECURITY/PARTIAL | Unauthorized private reads are rejected; public/proxied surfaces remain documented. | User/order authorization tests. |
+| D-22 | Order lines contained live product references, not purchase-time snapshots (`server/models/order.model.js:2-12`). | Persist name/price snapshots and charge from saved prices. | CORRECTNESS | Catalog edits do not rewrite order history. | Snapshot/charge tests; historical mapping remains manual. |
+| D-23 | Product, auction, and order fields had weak/missing type/range validation (`server/models/product.model.js:19-25`; `server/models/auction.model.js:21-38`; `server/models/order.model.js:2-12`). | Add numeric, required, and range/status validation. | CORRECTNESS | Invalid values fail validation. | Model validation tests; migration syntax check. |
+| D-24 | Auction close did not create an order; the original model had no settlement fields (`server/models/auction.model.js:2-38`). | Unpaid winner-order creation is opt-in via `AUCTION_SETTLEMENT_ENABLED=true`; default is disabled; settlement claims are atomic and retryable. | NEW FEATURE, disabled by default. | No scheduled order is created unless explicitly enabled. | Disabled-maintenance, idempotency, concurrent-claim, and stale-claim tests. |
+| D-25 | Bids were embedded (`server/models/auction.model.js:34-38`). | Store Bid documents and rebuild the public embedded-style `bids` array. | CORRECTNESS/structural model change. | Auction clients retain bid/time/populated-bidder fields. | Socket, response-shape, and reconciliation tests. |
+| D-27 | Delete handlers had no dependent checks (`server/controllers/user.controller.js:76`; `server/controllers/shop.controller.js:93`; `server/controllers/product.controller.js:93`; `server/controllers/auction.controller.js:93`). | Reject checked dependent deletes. Bid records and image files can remain behind after auction deletion. | CORRECTNESS/PARTIAL | Checked conflicts fail; known residual cleanup remains. | User/shop/product and auction-order dependency tests. |
+| D-34 | Search used an uncapped raw `$regex` (`server/controllers/product.controller.js:150-154`). | Escape metacharacters and cap input length. | SECURITY | Search input is literal and capped. | Regex and long-input integration test. |
+| D-32 | API modules handled responses independently and did not centrally clear auth state on 401 (original client API modules). | `apiFetch` clears the Bearer session and redirects after an authenticated API 401. | SECURITY/CORRECTNESS | A 401 ends the stale client session. | `an authenticated API 401 clears the session instead of leaving the original stale session active`. |
+
+Compatibility restorations that are not exceptions: the cancellation URL is original; order serializers retain the original field names and endpoint-specific population; image JSON retains the original Buffer/content-type shape, photo URLs and client content types remain, with an upload cap below the original MongoDB 16 MB document ceiling. See [test/compat/behavior-compat.test.js](test/compat/behavior-compat.test.js) and focused integration tests.
 
 #### Route request context
 
@@ -94,7 +109,7 @@ The resource routes load request properties before handlers: `:userId` -> `userC
 | D-08 | Completed | `server/config/index.js`, `server/models/user.model.js`, `server/controllers/auth.controller.js`, `client/auth/auth-helper.js`, `package.json`, `package-lock.json`, `yarn.lock`, integration tests |
 | D-09 | Completed | `server/express.js`, `server/middleware/cors-options.js`, `test/integration/cors.test.js` |
 | D-10 | Completed | `server/controllers/auth.controller.js`, `client/auth/auth-helper.js`, client API modules |
-| D-11 | Completed | `server/routes/user.routes.js`, `server/controllers/user.controller.js`, `test/integration/marketplace.test.js` |
+| D-11 | Partially completed | `server/routes/user.routes.js`, `server/controllers/user.controller.js`, `test/integration/marketplace.test.js`; signed-in users can still read another user's public profile |
 | D-12 | Completed | `server/controllers/user.controller.js`, `server/integrations/payment.service.js` |
 | D-13 | Completed | Controllers, resource services/repositories, order route, integration tests |
 | D-14 | Completed | `server/models/user.model.js`, `server/services/credential.service.js`, `server/services/user.service.js`, `server/services/auth.service.js` |
@@ -107,18 +122,21 @@ The resource routes load request properties before handlers: `:userId` -> `userC
 | D-21 | Completed | `server/config/index.js`, `config/config.js`, `server/express.js`, `server/devBundle.js`, `server/integrations/payment.service.js` |
 | D-22 | Completed | `server/models/order.model.js`, `server/services/order.service.js`, `server/services/user.service.js`, `server/migrations/phase3/backfill-order-line-snapshots.js`, integration tests |
 | D-23 | Completed | `server/models/product.model.js`, `server/models/order.model.js`, `server/models/user.model.js`, `server/models/auction.model.js`, `server/models/bid.model.js`, `server/migrations/phase3/normalize-model-fields.js`, integration tests |
-| D-24 | Completed | `server/models/auction.model.js`, `server/models/order.model.js`, `server/repositories/auction.repository.js`, `server/repositories/order.repository.js`, `server/services/auction.service.js`, `server/services/order.service.js`, `server/services/auction-maintenance.js`, `server/server.js`, `server/migrations/phase3/prepare-auction-settlement.js`, `client/order/Order.js`, integration tests |
+| D-24 | Completed | `server/models/auction.model.js`, `server/models/order.model.js`, `server/repositories/auction.repository.js`, `server/repositories/order.repository.js`, `server/services/auction.service.js`, `server/services/order.service.js`, `server/services/auction-maintenance.js`, `server/server.js`, `server/migrations/phase3/prepare-auction-settlement.js`, `server/migrations/phase3/settlement-status.js`, `server/migrations/phase3/README.md`, `client/order/Order.js`, compatibility/integration tests |
 | D-25 | Completed | `server/models/auction.model.js`, `server/models/bid.model.js`, `server/repositories/auction.repository.js`, `server/repositories/bid.repository.js`, `server/services/auction.service.js`, `server/services/auction-maintenance.js`, `server/controllers/bidding.controller.js`, `server/migrations/phase3/migrate-bids-to-collection.js`, integration tests |
 | D-26 | Completed | `server/models/shop.model.js`, `server/models/product.model.js`, `server/models/auction.model.js`, `server/utils/image-storage.js`, `server/utils/image.service.js`, `server/migrations/phase3/migrate-images-to-disk.js`, integration tests |
-| D-27 | Completed | `server/services/user.service.js`, `server/services/shop.service.js`, `server/services/product.service.js`, `server/services/auction.service.js`, resource repositories, integration tests |
-| D-28 | Completed | `package.json`, `test/helpers/`, `test/integration/`, `test/architecture.test.js` |
+| D-27 | Completed for checked dependents | `server/services/user.service.js`, `server/services/shop.service.js`, `server/services/product.service.js`, `server/services/auction.service.js`, resource repositories, integration tests; Bid records and image files remain behind auction deletion |
+| D-28 | Completed | `package.json`, `test/helpers/`, `test/integration/`, `test/compat/`, `test/architecture.test.js`; full Jest and architecture runs passed |
 | D-29 | Completed | `server/express.js`, `server/server.js`, `server/controllers/user.controller.js`, `server/integrations/payment.service.js`, app-injection tests |
 | D-30 | Deferred | Out of scope: dependency/platform upgrade, not structural refactoring; recorded as future work. |
 | D-31 | Completed | `server/errors/app-error.js`, `server/middleware/async-handler.js`, `server/middleware/error.middleware.js`, `server/services/auth.service.js`, `server/controllers/auth.controller.js` |
 | D-32 | Completed | `client/auth/auth-helper.js`, client `api-*.js` modules |
-| D-33 | Completed | `server/middleware/authorization.middleware.js`, order/user routes and controllers, `client/user/Profile.js` |
+| D-33 | Partially completed | `server/middleware/authorization.middleware.js`, order/user routes and controllers, `client/user/Profile.js`; public auction bidder route remains unauthenticated |
 | D-34 | Completed | `server/services/product.service.js`, `test/integration/marketplace.test.js` |
 | D-35 | Completed | `server/domain/ownership.js`, `server/domain/order-line.js`, `server/domain/charge.js`, `server/services/shop.service.js`, `server/services/product.service.js`, `server/services/order.service.js`, `server/services/user.service.js`, `test/integration/domain-rules.test.js` |
+| D-36 / Added exception | Completed | `server/services/auction.service.js`, `server/repositories/auction.repository.js`, auction bid-field edit test |
+| Bearer regression fix / Added exception | Completed | `client/auth/auth-helper.js`, 19 client callers, `test/integration/security-config.test.js` |
+| Pending-Bid reconciliation / Added exception | Completed | `server/services/auction-maintenance.js`, `test/compat/behavior-compat.test.js`, `test/integration/marketplace.test.js` |
 
 ## D. Before-and-after comparison
 
@@ -129,7 +147,7 @@ The resource routes load request properties before handlers: `:userId` -> `userC
 | Coupling | Direct Mongoose, Stripe, formidable, and request-state dependencies | Resource services use repositories; payment and image infrastructure are isolated |
 | Duplication | Repeated upload and authorization code | Shared image and authorization helpers |
 | Error handling | Repeated try/catch blocks and inconsistent middleware | `asyncHandler`, `AppError`, and central error middleware; legacy auth/provider errors keep their specific responses |
-| Authentication state | Duplicated auth lookup and inconsistent REST/socket trust | SPA `apiFetch` uses its `sessionStorage` Bearer token; same-origin requests may also use the HttpOnly `SameSite=Lax` cookie. State-changing routes accept cookie-only requests; no CSRF token or Origin validation is implemented. |
+| Authentication state | Duplicated auth lookup and inconsistent REST/socket trust | SPA `apiFetch` uses its `sessionStorage` Bearer token. Protected REST routes accept only `Authorization: Bearer <token>`; the sign-in cookie is not an authentication fallback. |
 | User credentials | Credential hashing/legacy migration attached to the User model | `credential.service.js` handles bcrypt hashing, legacy verification, and rehash-on-login; the User model retains persistence and validation |
 | Domain rules | Ownership, transition, and charge calculations embedded in middleware/services | Pure ownership, order-line status/cancellation, and charge-amount rules are unit-tested without a database |
 | Testability | No tests | Jest/Supertest route integration and architecture tests with coverage reporting |
@@ -138,26 +156,93 @@ The resource routes load request properties before handlers: `:userId` -> `userC
 | Module responsibilities | Catch-all express/bootstrap modules | App factory and server startup separated |
 | Lifecycle | Connection errors could throw from an event callback; maintenance runs could overlap locally | `server/server.js` logs connection errors, stops the maintenance timer, closes/disconnects, and exits with code 1; the scheduler skips overlapping runs and settlement claims are atomic with a five-minute stale-claim timeout |
 
+### Behavior preserved vs deliberately changed
+
+- **Preserved:** routes, socket event names, public auction/order/user response fields, the original cancellation URL, image JSON shape, and Bearer-only REST authentication.
+- **Deliberately changed:** server-derived socket bidder/time, saved-order charge amounts, field allow-lists, CORS allow-list, bcrypt credentials, opt-in settlement, separate Bid collection, and rejection of auction bid-field edits after bids exist.
+
+### Before/after code snippets
+
+**Bearer authentication**
+
+Before:
+```js
+getToken: (req) => req.cookies && req.cookies.t
+  ? req.cookies.t
+  : req.headers.authorization?.startsWith('Bearer ')
+    ? req.headers.authorization.slice(7)
+    : null
+```
+
+After:
+```js
+const requireSignin = expressJwt({
+  secret: config.jwtSecret,
+  userProperty: 'auth'
+})
+```
+
+**Auction update**
+
+Before:
+```js
+auction = extend(auction, fields)
+await auction.save()
+```
+
+After:
+```js
+if (await auctionRepository.hasBids(auction._id)) {
+  throw new AppError(409, 'Cannot edit auction bid fields after bids exist')
+}
+return saveWithImage(auction, files, saveAuction)
+```
+
+**Settlement migration**
+
+Before:
+```js
+// Missing status was assigned as settled or pending by a single missing-status filter.
+```
+
+After:
+```js
+updateOpenAuctionsToPending()
+markExpiredAuctionsSettled()
+// Rerunning finds no open/expired rows that still need a status change.
+```
+
+### Task distribution placeholder
+
+| Team member | Assigned tasks | Status |
+|---|---|---|
+| [Team member name] | [Task assignment] | [Status] |
+
 ## E. Testing results
 
-Final verification used Node v24.18.0 and npm 11.16.0:
+Verification completed on 2026-11-28 using Node v24.18.0 and npm 11.16.0:
 
-- `npm ci`: completed. npm warned that the declared npm engine is 6.14.4 (runtime 11.16.0) and reported 86 dependency audit findings.
-- `npm test`: passed, 6 Jest suites / 56 tests and 9 Node architecture tests.
-- Jest coverage: 90.26% statements, 75.00% branches, 97.42% functions, and 92.57% lines across configured controllers, domain helpers, middleware, repositories, and services.
-- `coverage/coverage-final.json` contains all three `server/domain/` files: `charge.js`, `order-line.js`, and `ownership.js`.
-- `NODE_OPTIONS=--openssl-legacy-provider npm run build`: passed for client and server bundles. Webpack warns that the 591 KiB client bundle exceeds its 244 KiB recommendation.
-- `node --check` passed for all five scripts in `server/migrations/phase3/`; `git diff --check` passed; `git status --short -- dist` reported no changes.
-- Source review confirmed that the MongoDB `error` handler logs, stops maintenance, closes/disconnects, and exits with code 1; this process-shutdown path was not exercised against a live MongoDB failure.
-- Source review confirmed that the maintenance scheduler skips overlapping runs. Concurrent repository claim tests and stale-claim recovery tests verify atomic claims and five-minute reclaim behavior.
-- Controller review found no repeated `try/catch` plus `dbErrorHandler` blocks. The only controller catches are the two documented Socket.IO handling paths in `bidding.controller.js`.
-- Production server imports of Mongoose are limited to models, repositories (none currently import it directly), migrations, and `server/server.js`. `test/helpers/db.js` also imports Mongoose solely to manage the in-memory test database.
-- Integration tests use MongoDB via `mongodb-memory-server` and a fake payment gateway. Live production MongoDB, durable-volume behavior, CORS deployment configuration, and Stripe behavior are not verified.
+- `npm ci`: restored dependencies from the existing lockfile; no dependency manifest changes were made.
+- `node --check` passed for all JavaScript files under `server/migrations/phase3/`.
+- `node --test test/architecture.test.js`: 12 tests passed.
+- `npx jest --coverage --runInBand`: 7 suites / 71 tests passed.
+- Coverage: 91.27% statements, 75.93% branches, 97.54% functions, 93.55% lines. Coverage is limited to server `controllers`, `middleware`, `repositories`, `services`, and `domain`; `utils`, `integrations`, `config`, `errors`, `models`, and `migrations` are excluded.
+- `NODE_OPTIONS=--openssl-legacy-provider npm run build`: passed for the client and server bundles.
+- Targeted Bearer/maintenance verification: 2 suites / 14 tests passed.
+- Phase3 scratch migration verification: `prepare-auction-settlement.js` applied open auctions as `pending` and expired auctions as `settled`; a second apply found 0 changes. `normalize-model-fields.js`, `migrate-bids-to-collection.js`, `backfill-order-line-snapshots.js`, and `migrate-images-to-disk.js` all returned successful dry-run results on valid scratch data.
+- Generated `coverage/` and `dist/` folders were removed after verification.
 
 ## F. Remaining technical debt
 
-- The cookie is `SameSite=Lax`, but state-changing routes accept cookie-only requests and there is no CSRF token or Origin check. Cross-site subresource/non-safe requests are normally withheld by modern browsers, but same-site sibling origins and non-browser scenarios are not independently guarded.
-- Auction-close orders are deliberately unpaid and have no shipping address at creation. The order page labels these fields pending; no automatic charge or in-app details-submission flow is included, so fulfillment/payment follow-up is still required.
+- Repeat Stripe charges remain possible: no idempotency key or paid state was added.
+- The image `Content-Type` remains client-controlled and images are served from the app origin.
+- Unexpected errors may map to HTTP 400 with the raw message.
+- Auction deletion can leave Bid records and image files behind.
+- `GET /api/auctions/bid/:userId` remains unauthenticated.
+- Any signed-in user can read another user's public profile.
+- The default JWT secret applies outside production.
+- No rate limiting is implemented.
+- If `AUCTION_SETTLEMENT_ENABLED=true`, auction-close orders are unpaid and have no shipping address at creation. The order page labels these fields pending; no automatic charge or in-app details-submission flow is included, so fulfillment/payment follow-up is still required. Settlement is disabled by default.
 - Historical order names/prices that cannot be derived from current product records require a user-supplied manual mapping; unresolved records must not be assigned guessed prices.
 - Checkout stock rollback is compensating rather than transactional. If a rollback update itself fails, stock can remain decremented; the error is logged and a 500 is surfaced, but operator reconciliation may be required.
 

@@ -112,7 +112,7 @@ export default function EditShop ({match}) {
       update({
         auctionId: match.params.auctionId
       }, {
-        t: jwt.token
+        token: jwt.token
       }, auctionData).then((data) => {
         if (data.error) {
           setError(data.error)

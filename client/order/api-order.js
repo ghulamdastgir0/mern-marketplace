@@ -45,7 +45,7 @@ const update = async (params, credentials, product) => {
 const cancelProduct = async (params, credentials, product) => {
   try {
     return await apiFetch(
-      '/order/' + params.orderId + '/cancel/' + params.shopId + '/' + params.productId,
+      '/order/' + params.shopId + '/cancel/' + params.productId,
       {
       method: 'PUT',
       headers: {

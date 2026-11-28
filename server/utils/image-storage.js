@@ -35,6 +35,11 @@ const storeImage = async (storageKey, data) => {
   return storageKey
 }
 
+const deleteImage = async (storageKey) => {
+  if (!storageKey) return
+  await fs.promises.rm(resolveImagePath(storageKey), { force: true })
+}
+
 const readImage = async (image) => {
   if (!image) return null
   if (image.storageKey) {
@@ -49,4 +54,4 @@ const readImage = async (image) => {
   return null
 }
 
-export { storeImage, readImage }
+export { storeImage, deleteImage, readImage }

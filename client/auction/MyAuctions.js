@@ -39,7 +39,7 @@ export default function MyAuctions(){
     const signal = abortController.signal
     listBySeller({
       userId: jwt.user._id
-    }, {t: jwt.token}, signal).then((data) => {
+    }, {token: jwt.token}, signal).then((data) => {
       if (data.error) {
         setRedirectToSignin(true)
       } else {

@@ -70,7 +70,7 @@ export default function NewShop() {
     create({
       userId: jwt.user._id
     }, {
-      t: jwt.token
+      token: jwt.token
     }, shopData).then((data) => {
       if (data.error) {
         setValues({...values, error: data.error})

@@ -53,7 +53,7 @@ const PlaceOrder = (props) => {
       }else{
         const jwt = auth.isAuthenticated()
         create({userId:jwt.user._id}, {
-          t: jwt.token
+          token: jwt.token
         }, props.checkoutDetails, payload.token.id).then((data) => {
           if (data.error) {
             setValues({...values, error: data.error})

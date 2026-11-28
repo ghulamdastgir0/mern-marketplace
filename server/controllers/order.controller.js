@@ -3,7 +3,9 @@ import * as orderService from '../services/order.service'
 
 const create = async (req, res) => {
   const result = await orderService.create(req.body.order, req.profile)
-  return res.status(200).json(result)
+  return res.status(200).json(
+    orderService.toPublicOrder(result, { populateProduct: false })
+  )
 }
 
 const listByShop = async (req, res) => {
@@ -21,10 +23,9 @@ const update = async (req, res) => {
 
 const cancelItem = async (req, res) => {
   const result = await orderService.cancelItem(
-    req.order,
+    req.body.cartItemId,
     req.shop,
     req.product,
-    req.body.cartItemId
   )
   return res.json(result)
 }

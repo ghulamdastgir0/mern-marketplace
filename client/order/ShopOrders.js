@@ -48,7 +48,7 @@ export default function ShopOrders({match}) {
       const signal = abortController.signal
       listByShop({
         shopId: match.params.shopId
-      }, {t: jwt.token}, signal).then((data) => {
+      }, {token: jwt.token}, signal).then((data) => {
         if (data.error) {
           console.log(data)
         } else {

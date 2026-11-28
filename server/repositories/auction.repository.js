@@ -1,5 +1,6 @@
 import Auction from '../models/auction.model'
 import { Order } from '../models/order.model'
+import Bid from '../models/bid.model'
 
 const populateAuction = (query) =>
   query
@@ -45,11 +46,21 @@ const findBySeller = (sellerId) =>
   populateAuction(Auction.find({ seller: sellerId })).exec()
 const findByIds = (ids) =>
   populateAuction(Auction.find({ _id: { $in: ids } })).exec()
+const create = (values) => new Auction(values)
+const save = (auction) => auction.save()
+const hasBids = async (auctionId) => {
+  const [auction, bid] = await Promise.all([
+    Auction.exists({ _id: auctionId, bids: { $exists: true, $ne: [] } }),
+    Bid.exists({ auction: auctionId })
+  ])
+  return Boolean(auction || bid)
+}
 const remove = (auction) => auction.remove()
 const hasOrders = (auctionId) => Order.exists({ auction: auctionId })
-const claimExpired = (now, staleBefore) =>
+const claimExpired = (now, staleBefore, excludedIds = []) =>
   Auction.findOneAndUpdate(
     {
+      ...(excludedIds.length ? { _id: { $nin: excludedIds } } : {}),
       bidEnd: { $lte: now },
       $or: [
         { settlementStatus: { $in: ['pending', null] } },
@@ -90,6 +101,9 @@ export {
   findOpen,
   findBySeller,
   findByIds,
+  create,
+  save,
+  hasBids,
   remove,
   hasOrders,
   claimExpired,

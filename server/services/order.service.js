@@ -146,7 +146,9 @@ const createAuctionOrder = (auction) => {
 const findByShop = async (shopId) =>
   (await orderRepository.findByShop(shopId)).map(toPublicOrder)
 const findByUser = async (userId) =>
-  (await orderRepository.findByUser(userId)).map(toPublicOrder)
+  (await orderRepository.findByUser(userId)).map((order) =>
+    toPublicOrder(order, { populateProduct: false })
+  )
 
 const updateStatus = async (shopId, cartItemId, status) => {
   const validStatuses = orderRepository.getStatusValues()
@@ -168,7 +170,9 @@ const updateStatus = async (shopId, cartItemId, status) => {
   return result
 }
 
-const cancelItem = async (order, shop, product, cartItemId) => {
+const cancelItem = async (cartItemId, shop, product) => {
+  const order = await orderRepository.findByCartItemId(cartItemId)
+  if (!order) throw new AppError(404, 'Order item not found')
   const item = order.products.find((candidate) =>
     String(candidate._id) === String(cartItemId)
   )
@@ -232,17 +236,19 @@ const findById = async (id) => {
 
 const getStatusValues = () => orderRepository.getStatusValues()
 
-const toPublicOrder = (order) => {
+const toPublicOrder = (order, { populateProduct = true } = {}) => {
   const result = order.toObject()
   result.products.forEach((item) => {
     if (item.shop) delete item.shop.owner
     const productId = item.product && item.product._id
       ? item.product._id
       : item.product
-    item.product = {
-      _id: productId,
-      name: item.productName || (item.product && item.product.name),
-      price: item.unitPrice
+    if (populateProduct) {
+      item.product = {
+        _id: productId,
+        name: item.productName || (item.product && item.product.name),
+        price: item.unitPrice
+      }
     }
     delete item.productName
     delete item.unitPrice

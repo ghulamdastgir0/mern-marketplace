@@ -60,7 +60,7 @@ export default function EditProfile({ match }) {
 
     read({
       userId: match.params.userId
-    }, {t: jwt.token}, signal).then((data) => {
+    }, {token: jwt.token}, signal).then((data) => {
       if (data && data.error) {
         setValues({...values, error: data.error})
       } else {
@@ -83,7 +83,7 @@ export default function EditProfile({ match }) {
     update({
       userId: match.params.userId
     }, {
-      t: jwt.token
+      token: jwt.token
     }, user).then((data) => {
       if (data && data.error) {
         setValues({...values, error: data.error})

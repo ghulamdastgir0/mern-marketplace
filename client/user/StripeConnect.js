@@ -46,7 +46,7 @@ export default function StripeConnect(props){
       stripeUpdate({
         userId: jwt.user._id
       }, {
-        t: jwt.token
+        token: jwt.token
       }, parsed.code, signal).then((data) => {
         if (data.error) {
           setValues({...values, error: true, connected: false, connecting: false})

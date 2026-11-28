@@ -20,7 +20,7 @@ router.route('/api/orders/user/:userId')
 router.route('/api/order/status_values')
   .get(orderCtrl.getStatusValues)
 
-router.route('/api/order/:orderId/cancel/:shopId/:productId')
+router.route('/api/order/:shopId/cancel/:productId')
   .put(authCtrl.requireSignin, shopCtrl.isOwner, orderCtrl.cancelItem)
 
 router.route('/api/order/:orderId/charge/:userId/:shopId')

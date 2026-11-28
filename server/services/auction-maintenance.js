@@ -9,7 +9,9 @@ const startAuctionMaintenance = () => {
     running = true
     try {
       await auctionService.reconcilePendingBids()
-      await auctionService.settleExpiredAuctions()
+      if (process.env.AUCTION_SETTLEMENT_ENABLED === 'true') {
+        await auctionService.settleExpiredAuctions()
+      }
     } catch (error) {
       console.error('Auction maintenance failed:', error)
     } finally {

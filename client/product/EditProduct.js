@@ -96,7 +96,7 @@ export default function EditProduct ({match}) {
       shopId: match.params.shopId,
       productId: match.params.productId
     }, {
-      t: jwt.token
+      token: jwt.token
     }, productData).then((data) => {
       if (data.error) {
         setValues({...values, error: data.error})

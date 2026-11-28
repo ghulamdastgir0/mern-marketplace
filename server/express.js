@@ -31,7 +31,17 @@ import createPaymentGateway from './integrations/payment.service'
 import { createCorsOptions } from './middleware/cors-options'
 
 const CURRENT_WORKING_DIR = process.cwd()
-const createApp = ({ paymentGateway = createPaymentGateway() } = {}) => {
+const createApp = ({
+  paymentGateway = createPaymentGateway(),
+  routes = {
+    userRoutes,
+    authRoutes,
+    shopRoutes,
+    productRoutes,
+    orderRoutes,
+    auctionRoutes
+  }
+} = {}) => {
   const app = express()
   app.locals.paymentGateway = paymentGateway
 
@@ -45,12 +55,12 @@ const createApp = ({ paymentGateway = createPaymentGateway() } = {}) => {
   app.use(cors(createCorsOptions(serverConfig.env, process.env.CORS_ORIGINS)))
   app.use('/dist', express.static(path.join(CURRENT_WORKING_DIR, 'dist')))
 
-  app.use('/', userRoutes)
-  app.use('/', authRoutes)
-  app.use('/', shopRoutes)
-  app.use('/', productRoutes)
-  app.use('/', orderRoutes)
-  app.use('/', auctionRoutes)
+  app.use('/', routes.userRoutes)
+  app.use('/', routes.authRoutes)
+  app.use('/', routes.shopRoutes)
+  app.use('/', routes.productRoutes)
+  app.use('/', routes.orderRoutes)
+  app.use('/', routes.auctionRoutes)
 
   app.get('*', (req, res) => {
     const sheets = new ServerStyleSheets()

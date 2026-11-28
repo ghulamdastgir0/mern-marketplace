@@ -62,7 +62,7 @@ export default function Profile({ match }) {
     const signal = abortController.signal
     listByBidder({
       userId: match.params.userId
-    }, {t: jwt.token}, signal).then((data) => {
+    }, {token: jwt.token}, signal).then((data) => {
       if (data.error) {
         setRedirectToSignin(true)
       } else {
@@ -86,7 +86,7 @@ export default function Profile({ match }) {
     const signal = abortController.signal
     read({
       userId: match.params.userId
-    }, {t: jwt.token}, signal).then((data) => {
+    }, {token: jwt.token}, signal).then((data) => {
       if (data && data.error) {
         setRedirectToSignin(true)
       } else {

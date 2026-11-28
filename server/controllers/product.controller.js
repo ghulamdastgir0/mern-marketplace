@@ -6,6 +6,7 @@ import defaultImage from './../../client/assets/images/default.png'
 import asyncHandler from '../middleware/async-handler'
 import * as productService from '../services/product.service'
 import { readImage } from '../utils/image-storage'
+import { withImageData } from '../utils/image-response'
 
 const create = async (req, res) => {
   const { fields, files } = await parseMultipartWithMessage(
@@ -13,7 +14,7 @@ const create = async (req, res) => {
     'Image could not be uploaded'
   )
   const result = await productService.create(fields, req.shop, files)
-  return res.json(result)
+  return res.json(await withImageData(result))
 }
 
 const productByID = async (req, res, next, id) => {
@@ -48,15 +49,16 @@ const update = async (req, res) => {
     req.shop,
     req.auth._id
   )
-  return res.json(result)
+  return res.json(await withImageData(result))
 }
 
 const remove = async (req, res) => {
-  return res.json(await productService.remove(
+  const deletedProduct = await productService.remove(
     req.product,
     req.shop,
     req.auth._id
-  ))
+  )
+  return res.json(await withImageData(deletedProduct))
 }
 
 const listByShop = async (req, res) => {
@@ -64,11 +66,11 @@ const listByShop = async (req, res) => {
 }
 
 const listLatest = async (req, res) => {
-  return res.json(await productService.findLatest())
+  return res.json(await withImageData(await productService.findLatest()))
 }
 
 const listRelated = async (req, res) => {
-  return res.json(await productService.findRelated(req.product))
+  return res.json(await withImageData(await productService.findRelated(req.product)))
 }
 
 const listCategories = async (req, res) => {

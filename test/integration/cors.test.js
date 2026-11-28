@@ -7,7 +7,7 @@ const checkOrigin = (options, origin) => new Promise((resolve, reject) => {
   })
 })
 
-test('production CORS denies external origins unless explicitly configured', async () => {
+test('production CORS blocks origins allowed by the original unrestricted cors()', async () => {
   const options = createCorsOptions('production', undefined)
 
   await expect(checkOrigin(options, undefined)).resolves.toBe(false)

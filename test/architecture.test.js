@@ -6,7 +6,7 @@ const test = require('node:test')
 const root = path.resolve(__dirname, '..')
 const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8')
 
-test('browser config does not contain server secrets', () => {
+test('browser config omits secrets that were present in the original shared config', () => {
   const clientConfig = read('config/config.js')
   assert.doesNotMatch(clientConfig, /jwtSecret|mongoUri|stripe_test_secret_key|process\.env\.JWT/)
 })
@@ -117,4 +117,27 @@ test('controllers use centralized async errors instead of db error catches', () 
     const source = read(file)
     assert.doesNotMatch(source, /dbErrorHandler/)
   }
+})
+
+test('REST authentication reads only the Authorization Bearer header', () => {
+  const source = read('server/controllers/auth.controller.js')
+  assert.doesNotMatch(source, /req\.cookies/)
+  assert.doesNotMatch(source, /getToken/)
+})
+
+test('auction controller has no direct model or persistence operations', () => {
+  const source = read('server/controllers/auction.controller.js')
+  assert.doesNotMatch(source, /from ['"].*\/models\//)
+  assert.doesNotMatch(source, /\bnew Auction\b/)
+  assert.doesNotMatch(source, /\.save\s*\(/)
+  assert.match(source, /auctionService/)
+})
+
+test('settlement migration applies open and expired statuses idempotently', () => {
+  const source = read('server/migrations/phase3/prepare-auction-settlement.js')
+  assert.match(source, /bidEnd:\s*\{\s*\$gt:\s*migrationStartedAt/)
+  assert.match(source, /bidEnd:\s*\{\s*\$lte:\s*migrationStartedAt/)
+  assert.match(source, /\$set:\s*\{\s*settlementStatus:\s*'pending'/)
+  assert.match(source, /\$set:\s*\{\s*settlementStatus:\s*'settled'/)
+  assert.match(source, /settlementStatus:\s*\{\s*\$exists:\s*false/)
 })

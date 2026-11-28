@@ -5,6 +5,7 @@ import os from 'os'
 import path from 'path'
 import formidable from 'formidable'
 import jwt from 'jsonwebtoken'
+import mongoose from 'mongoose'
 import request from 'supertest'
 import socketClient from 'socket.io-client'
 import Auction from '../../server/models/auction.model'
@@ -112,7 +113,7 @@ test('sign-in maps unexpected errors to its established response', async () => {
   }
 })
 
-test('sign-in returns a token and a protected request rejects a missing token', async () => {
+test('sign-in token expires unlike the original non-expiring token', async () => {
   const { user } = await createUser({
     email: 'signin@example.com',
     password: 'password123'
@@ -132,33 +133,21 @@ test('sign-in returns a token and a protected request rejects a missing token', 
   expect(protectedResponse.status).toBe(401)
 })
 
-test('the HttpOnly sign-in cookie authenticates protected REST requests', async () => {
-  const { user } = await createUser({ email: 'cookie-auth@example.com' })
+test('protected REST requests require Bearer authentication', async () => {
+  const { user } = await createUser({ email: 'bearer-auth@example.com' })
   const signin = await request(app)
     .post('/auth/signin')
     .send({ email: user.email, password: 'password123' })
 
-  const response = await request(app)
+  const bearerResponse = await request(app)
+    .get(`/api/users/${user.id}`)
+    .set('Authorization', `Bearer ${signin.body.token}`)
+  expect(bearerResponse.status).toBe(200)
+
+  const cookieResponse = await request(app)
     .get(`/api/users/${user.id}`)
     .set('Cookie', signin.headers['set-cookie'])
-
-  expect(response.status).toBe(200)
-  expect(response.body._id).toBe(user.id)
-})
-
-test('cookie-only authentication permits same-site state-changing requests', async () => {
-  const { user } = await createUser({ email: 'cookie-mutation@example.com' })
-  const signin = await request(app)
-    .post('/auth/signin')
-    .send({ email: user.email, password: 'password123' })
-
-  const response = await request(app)
-    .put(`/api/users/${user.id}`)
-    .set('Cookie', signin.headers['set-cookie'])
-    .send({ name: 'Updated with Cookie' })
-
-  expect(response.status).toBe(200)
-  expect(response.body.name).toBe('Updated with Cookie')
+  expect(cookieResponse.status).toBe(401)
 })
 
 test('shop owner can create, update and delete a shop; another user cannot edit it', async () => {
@@ -234,7 +223,7 @@ test('multipart parse failures retain the original create and update response bo
   }
 })
 
-test('checkout rejects insufficient stock without creating an order', async () => {
+test('checkout rejects insufficient stock instead of the original unconditional decrement', async () => {
   const buyer = await createUser({ email: 'stock-shortage@example.com', seller: false })
   const shop = await Shop.create({ name: 'Limited Stock Shop', owner: buyer.user._id })
   const product = await Product.create({
@@ -388,7 +377,7 @@ test('checkout cannot claim an auction order to omit shipping details', async ()
   expect((await Product.findById(product.id)).quantity).toBe(2)
 })
 
-test('orders snapshot catalog name and price and charges use the saved price', async () => {
+test('orders snapshot name and price instead of following the original live product reference', async () => {
   const buyer = await createUser({ email: 'snapshot-buyer@example.com', seller: false })
   const owner = await createUser({ email: 'snapshot-owner@example.com' })
   owner.user.stripe_seller = { stripe_user_id: 'acct_snapshot' }
@@ -426,6 +415,10 @@ test('orders snapshot catalog name and price and charges use the saved price', a
     })
 
   expect(placement.status).toBe(200)
+  expect(placement.body.products[0].product).toBe(product.id)
+  expect(placement.body.products[0]).not.toHaveProperty('productName')
+  expect(placement.body.products[0]).not.toHaveProperty('unitPrice')
+  expect(placement.body).not.toHaveProperty('payment_status')
   const savedOrder = await Order.findById(placement.body._id)
   expect(savedOrder.products[0].productName).toBe('Original Product Name')
   expect(savedOrder.products[0].unitPrice).toBe(19.99)
@@ -438,8 +431,21 @@ test('orders snapshot catalog name and price and charges use the saved price', a
   const orderDetail = await request(app)
     .get(`/api/order/${savedOrder.id}`)
     .set('Authorization', `Bearer ${buyer.token}`)
+  expect(orderDetail.body).toHaveProperty('payment_id')
+  expect(orderDetail.body).toHaveProperty('delivery_address')
+  expect(orderDetail.body).toHaveProperty('user')
+  expect(orderDetail.body).toHaveProperty('created')
   expect(orderDetail.body.products[0].product.name).toBe('Original Product Name')
   expect(orderDetail.body.products[0].product.price).toBe(19.99)
+  expect(orderDetail.body.products[0].shop.name).toBe('Snapshot Shop')
+  expect(orderDetail.body.products[0].status).toBe('Not processed')
+
+  const userOrders = await request(app)
+    .get(`/api/orders/user/${buyer.user.id}`)
+    .set('Authorization', `Bearer ${buyer.token}`)
+  expect(userOrders.status).toBe(200)
+  expect(userOrders.body[0].products[0].product).toBe(product.id)
+  expect(userOrders.body[0].products[0].shop).toBe(shop.id)
 
   const charge = await request(app)
     .put(`/api/order/${savedOrder.id}/charge/${owner.user.id}/${shop.id}`)
@@ -541,7 +547,7 @@ test('payment charge failures return a clear error and are logged', async () => 
   }
 })
 
-test('charge amount comes from the order product price, not the request body', async () => {
+test('charge uses saved price instead of the original client-supplied amount', async () => {
   const { user, token } = await createUser({ email: 'server-price@example.com' })
   user.stripe_seller = { stripe_user_id: 'acct_price' }
   await user.save()
@@ -669,7 +675,7 @@ test('charge rejects a Stripe profile that is not the charged shop owner', async
   expect(paymentGateway.createCharge).not.toHaveBeenCalled()
 })
 
-test('order list and placement routes reject a different user identity', async () => {
+test('order list and placement reject identities allowed by the original weak checks', async () => {
   const target = await createUser({ email: 'order-target@example.com' })
   const caller = await createUser({ email: 'order-caller@example.com' })
   const shop = await Shop.create({ name: 'Guarded Shop', owner: target.user._id })
@@ -706,7 +712,7 @@ test('order list and placement routes reject a different user identity', async (
   expect(paymentGateway.createOrUpdateCustomer).not.toHaveBeenCalled()
 })
 
-test('order detail is private to the buyer and the participating shop owner', async () => {
+test('order detail is private instead of the original unauthenticated read', async () => {
   const buyer = await createUser({ email: 'order-buyer@example.com' })
   const owner = await createUser({ email: 'order-shop-owner@example.com' })
   const stranger = await createUser({ email: 'order-stranger@example.com' })
@@ -757,7 +763,7 @@ test('order detail is private to the buyer and the participating shop owner', as
   expect(ownerResponse.status).toBe(200)
 })
 
-test('order status updates are shop-scoped and reject invalid statuses', async () => {
+test('order status updates reject cross-shop and invalid values accepted by the original handler', async () => {
   const buyer = await createUser({ email: 'status-buyer@example.com' })
   const ownerA = await createUser({ email: 'status-owner-a@example.com' })
   const ownerB = await createUser({ email: 'status-owner-b@example.com' })
@@ -805,7 +811,7 @@ test('order status updates are shop-scoped and reject invalid statuses', async (
   expect((await Order.findById(order.id)).products[0].status).toBe('Not processed')
 })
 
-test('cancellation middleware finishes its quantity update before responding', async () => {
+test('cancellation derives restock quantity from the saved line, not the original request body', async () => {
   const owner = await createUser({ email: 'cancel-owner@example.com' })
   const shop = await Shop.create({ name: 'Cancel Shop', owner: owner.user._id })
   const product = await Product.create({
@@ -835,7 +841,7 @@ test('cancellation middleware finishes its quantity update before responding', a
   })
 
   const response = await request(app)
-    .put(`/api/order/${order.id}/cancel/${shop.id}/${product.id}`)
+    .put(`/api/order/${shop.id}/cancel/${product.id}`)
     .set('Authorization', `Bearer ${owner.token}`)
     .send({
       quantity: 99,
@@ -848,7 +854,7 @@ test('cancellation middleware finishes its quantity update before responding', a
   expect((await Order.findById(order.id)).products[0].status).toBe('Cancelled')
 
   const repeatedCancellation = await request(app)
-    .put(`/api/order/${order.id}/cancel/${shop.id}/${product.id}`)
+    .put(`/api/order/${shop.id}/cancel/${product.id}`)
     .set('Authorization', `Bearer ${owner.token}`)
     .send({
       quantity: 99,
@@ -951,7 +957,7 @@ test('catalogue and order routes cover authenticated and public success paths', 
     ['get', `/api/orders/shop/${shop.id}`],
     ['get', `/api/orders/user/${buyer.user.id}`],
     ['put', `/api/order/status/${shop.id}`],
-    ['put', `/api/order/${order.id}/cancel/${shop.id}/${product.id}`],
+    ['put', `/api/order/${shop.id}/cancel/${product.id}`],
     ['put', `/api/order/${order.id}/charge/${owner.user.id}/${shop.id}`],
     ['get', `/api/order/${order.id}`],
     ['post', `/api/auctions/by/${owner.user.id}`],
@@ -1068,7 +1074,7 @@ test('catalogue and order routes cover authenticated and public success paths', 
     .set('Authorization', `Bearer ${owner.token}`)
     .send({ cartItemId, status: 'Processing' })).status).toBe(200)
   expect((await request(app)
-    .put(`/api/order/${order.id}/cancel/${shop.id}/${product.id}`)
+    .put(`/api/order/${shop.id}/cancel/${product.id}`)
     .set('Authorization', `Bearer ${owner.token}`)
     .send({ quantity: 2, cartItemId, status: 'Cancelled' })).status).toBe(200)
   const cancelledItemCharge = await request(app)
@@ -1136,7 +1142,7 @@ test('profile response excludes Stripe secrets and exposes only connection statu
   ].sort())
 })
 
-test('user list requires sign-in and returns only public profile fields', async () => {
+test('user list requires sign-in instead of the original public listing and returns public fields', async () => {
   await createUser({ email: 'listed-user@example.com' })
 
   const anonymousResponse = await request(app).get('/api/users')
@@ -1154,7 +1160,7 @@ test('user list requires sign-in and returns only public profile fields', async 
   expect(Object.keys(response.body[0]).sort()).toEqual(['_id', 'created', 'name'])
 })
 
-test('user create and update ignore client-supplied payment and credential fields', async () => {
+test('user create and update reject privileged fields accepted by the original mass assignment', async () => {
   const signup = await request(app)
     .post('/api/users')
     .send({
@@ -1208,7 +1214,7 @@ test('user create and update ignore client-supplied payment and credential field
   expect((await User.findById(user.id)).stripe_seller.stripe_user_id).toBe('acct_test')
 })
 
-test('product search treats regex metacharacters literally and caps input length', async () => {
+test('product search escapes raw regex input and caps the original unbounded search string', async () => {
   const owner = await createUser({ email: 'search-owner@example.com' })
   const shop = await Shop.create({ name: 'Search Shop', owner: owner.user._id })
   await Product.create([
@@ -1233,7 +1239,7 @@ test('product search treats regex metacharacters literally and caps input length
   expect(longQuery.body.map((item) => item.name)).toEqual(['a'.repeat(100)])
 })
 
-test('product and auction numeric fields reject invalid values', async () => {
+test('product and auction numeric validation rejects values accepted by the original schemas', async () => {
   const owner = await createUser({ email: 'typed-owner@example.com' })
   const shop = await Shop.create({ name: 'Typed Shop', owner: owner.user._id })
   const productValues = {
@@ -1256,7 +1262,7 @@ test('product and auction numeric fields reject invalid values', async () => {
   })).rejects.toMatchObject({ name: 'ValidationError' })
 })
 
-test('product images are stored outside MongoDB and served by the photo route', async () => {
+test('product images preserve the original JSON bytes and photo route while stored outside MongoDB', async () => {
   const previousStorageDir = process.env.IMAGE_STORAGE_DIR
   const storageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'marketplace-images-'))
   process.env.IMAGE_STORAGE_DIR = storageDir
@@ -1279,8 +1285,15 @@ test('product images are stored outside MongoDB and served by the photo route', 
     })
     await product.save()
 
-    expect(product.image.storageKey).toBe(`products/${product.id}`)
+    expect(product.image.storageKey).toMatch(new RegExp(`^products/${product.id}/`))
     expect(product.image.data).toBeUndefined()
+    const listing = await request(app).get('/api/products/latest')
+    expect(listing.body[0].image.contentType).toBe('image/png')
+    expect(listing.body[0].image.data).toEqual({
+      type: 'Buffer',
+      data: Array.from(imageBytes)
+    })
+    expect(listing.body[0].image).not.toHaveProperty('storageKey')
     const response = await request(app).get(`/api/product/image/${product.id}`)
     expect(response.status).toBe(200)
     expect(response.headers['content-type']).toMatch(/image\/png/)
@@ -1295,7 +1308,27 @@ test('product images are stored outside MongoDB and served by the photo route', 
   }
 })
 
-test('shop, product and auction updates ignore client-supplied ownership and bid fields', async () => {
+test('image uploads remain bounded by MongoDB document size', async () => {
+  const owner = await createUser({ email: 'image-size-owner@example.com' })
+  const shop = await Shop.create({ name: 'Image Size Shop', owner: owner.user._id })
+  const oversizedImage = Buffer.alloc(16 * 1024 * 1024)
+
+  const response = await request(app)
+    .post(`/api/products/by/${shop.id}`)
+    .set('Authorization', `Bearer ${owner.token}`)
+    .field('name', 'Oversized Image')
+    .field('quantity', '1')
+    .field('price', '1')
+    .attach('image', oversizedImage, {
+      filename: 'oversized.png',
+      contentType: 'image/png'
+    })
+
+  expect(response.status).toBe(400)
+  expect(response.body).toEqual({ message: 'Image could not be uploaded' })
+})
+
+test('shop, product and auction updates reject privileged fields accepted by original mass assignment', async () => {
   const owner = await createUser({ email: 'mass-update-owner@example.com' })
   const attacker = await createUser({ email: 'mass-update-attacker@example.com' })
   const shop = await Shop.create({ name: 'Protected Shop', owner: owner.user._id })
@@ -1342,7 +1375,38 @@ test('shop, product and auction updates ignore client-supplied ownership and bid
   expect(updatedAuction.bids).toHaveLength(0)
 })
 
-test('user, shop and product deletion reject records with dependents', async () => {
+test('auction bid fields cannot be edited after bids exist', async () => {
+  const seller = await createUser({ email: 'auction-edit-seller@example.com' })
+  const bidder = await createUser({ email: 'auction-edit-bidder@example.com' })
+  const auction = await Auction.create({
+    itemName: 'Locked Auction',
+    startingBid: 5,
+    bidStart: new Date(Date.now() - 1000),
+    bidEnd: new Date(Date.now() + 60_000),
+    seller: seller.user._id
+  })
+  await Bid.create({
+    auction: auction._id,
+    bidder: bidder.user._id,
+    bid: 10,
+    time: new Date(),
+    status: 'accepted'
+  })
+  auction.bids = []
+  await auction.save()
+
+  const response = await request(app)
+    .put(`/api/auctions/${auction.id}`)
+    .set('Authorization', `Bearer ${seller.token}`)
+    .field('startingBid', '50')
+    .field('bidEnd', new Date(Date.now() + 120_000).toISOString())
+
+  expect(response.status).toBe(409)
+  const unchanged = await Auction.findById(auction.id)
+  expect(unchanged.startingBid).toBe(5)
+})
+
+test('user, shop and product deletion reject dependent records silently removed by the original handlers', async () => {
   const owner = await createUser({ email: 'dependent-owner@example.com' })
   const shop = await Shop.create({ name: 'Dependent Shop', owner: owner.user._id })
   const product = await Product.create({
@@ -1395,7 +1459,30 @@ test('user, shop and product deletion reject records with dependents', async () 
   expect(await Auction.findById(auction.id)).not.toBeNull()
 })
 
-test('expired auctions create one unpaid order for the winning bidder', async () => {
+test('auction deletion rejects linked orders that the original handler would have orphaned', async () => {
+  const seller = await createUser({ email: 'auction-delete-owner@example.com' })
+  const winner = await createUser({ email: 'auction-delete-winner@example.com' })
+  const auction = await Auction.create({
+    itemName: 'Auction with linked order',
+    bidEnd: new Date(Date.now() - 1000),
+    seller: seller.user._id
+  })
+  await Order.create({
+    customer_name: winner.user.name,
+    customer_email: winner.user.email,
+    user: winner.user._id,
+    auction: auction._id
+  })
+
+  const response = await request(app)
+    .delete(`/api/auctions/${auction.id}`)
+    .set('Authorization', `Bearer ${seller.token}`)
+
+  expect(response.status).toBe(409)
+  expect(await Auction.findById(auction.id)).not.toBeNull()
+})
+
+test('opt-in auction settlement creates an unpaid order absent from the original close behavior', async () => {
   const seller = await createUser({ email: 'auction-order-seller@example.com' })
   const winner = await createUser({ email: 'auction-order-winner@example.com' })
   const auction = await Auction.create({
@@ -1508,6 +1595,30 @@ test('expired auctions without bids close without creating orders', async () => 
   expect(await Order.countDocuments({ auction: auction._id })).toBe(0)
 })
 
+test('concurrent bids cannot overwrite an existing winning bid', async () => {
+  const seller = await createUser({ email: 'atomic-bid-seller@example.com' })
+  const firstBidder = await createUser({ email: 'atomic-bid-one@example.com' })
+  const secondBidder = await createUser({ email: 'atomic-bid-two@example.com' })
+  const auction = await Auction.create({
+    itemName: 'Atomic Bid',
+    startingBid: 5,
+    bidStart: new Date(Date.now() - 1000),
+    bidEnd: new Date(Date.now() + 60_000),
+    seller: seller.user._id
+  })
+
+  const results = await Promise.all([
+    auctionService.placeBid(auction.id, 30, firstBidder.user.id),
+    auctionService.placeBid(auction.id, 30, secondBidder.user.id)
+  ])
+  const successful = results.filter(Boolean)
+
+  expect(successful).toHaveLength(1)
+  expect(successful[0].highestBid).toBe(30)
+  expect(successful[0].bids).toHaveLength(1)
+  expect(await Bid.countDocuments({ auction: auction._id, status: 'accepted' })).toBe(1)
+})
+
 test('pending bids are reconciled against auction references', async () => {
   const seller = await createUser({ email: 'bid-reconcile-seller@example.com' })
   const bidder = await createUser({ email: 'bid-reconcile-user@example.com' })
@@ -1520,13 +1631,20 @@ test('pending bids are reconciled against auction references', async () => {
     auction: auction._id,
     bidder: bidder.user._id,
     bid: 5,
-    time: new Date(),
+    time: new Date(Date.now() - 10 * 60 * 1000),
     status: 'pending'
   })
   const orphanedBid = await Bid.create({
     auction: auction._id,
     bidder: bidder.user._id,
     bid: 6,
+    time: new Date(Date.now() - 10 * 60 * 1000),
+    status: 'pending'
+  })
+  const recentPendingBid = await Bid.create({
+    auction: auction._id,
+    bidder: bidder.user._id,
+    bid: 7,
     time: new Date(),
     status: 'pending'
   })
@@ -1537,6 +1655,44 @@ test('pending bids are reconciled against auction references', async () => {
 
   expect((await Bid.findById(acceptedBid._id)).status).toBe('accepted')
   expect(await Bid.findById(orphanedBid._id)).toBeNull()
+  expect((await Bid.findById(recentPendingBid._id)).status).toBe('pending')
+})
+
+test('one invalid winner does not block settlement of later auctions', async () => {
+  const seller = await createUser({ email: 'auction-isolation-seller@example.com' })
+  const winner = await createUser({ email: 'auction-isolation-winner@example.com' })
+  const invalidWinnerId = new mongoose.Types.ObjectId()
+  await User.collection.insertOne({
+    _id: invalidWinnerId,
+    name: 'Winner without email'
+  })
+  const failedAuction = await Auction.create({
+    itemName: 'Auction with invalid winner',
+    bidEnd: new Date(Date.now() - 1000),
+    seller: seller.user._id,
+    highestBid: 12,
+    highestBidder: invalidWinnerId,
+    settlementStatus: 'pending'
+  })
+  const validAuction = await Auction.create({
+    itemName: 'Auction with valid winner',
+    bidEnd: new Date(Date.now() - 1000),
+    seller: seller.user._id,
+    highestBid: 15,
+    highestBidder: winner.user._id,
+    settlementStatus: 'pending'
+  })
+  const errorLog = jest.spyOn(console, 'error').mockImplementation(() => {})
+
+  try {
+    await expect(auctionService.settleExpiredAuctions()).resolves.toBe(1)
+  } finally {
+    errorLog.mockRestore()
+  }
+
+  expect((await Auction.findById(failedAuction._id)).settlementStatus).toBe('pending')
+  expect((await Auction.findById(validAuction._id)).settlementStatus).toBe('settled')
+  expect(await Order.countDocuments({ auction: validAuction._id })).toBe(1)
 })
 
 test('auction maintenance runs reconciliation and settlement on startup', async () => {
@@ -1544,6 +1700,8 @@ test('auction maintenance runs reconciliation and settlement on startup', async 
     .mockResolvedValue(0)
   const settle = jest.spyOn(auctionService, 'settleExpiredAuctions')
     .mockResolvedValue(0)
+  const previousEnabled = process.env.AUCTION_SETTLEMENT_ENABLED
+  process.env.AUCTION_SETTLEMENT_ENABLED = 'true'
   const timer = startAuctionMaintenance()
 
   try {
@@ -1552,6 +1710,11 @@ test('auction maintenance runs reconciliation and settlement on startup', async 
     expect(settle).toHaveBeenCalledTimes(1)
   } finally {
     clearInterval(timer)
+    if (previousEnabled === undefined) {
+      delete process.env.AUCTION_SETTLEMENT_ENABLED
+    } else {
+      process.env.AUCTION_SETTLEMENT_ENABLED = previousEnabled
+    }
     reconcile.mockRestore()
     settle.mockRestore()
   }
@@ -1608,14 +1771,33 @@ test('socket bid is broadcast to both clients in an auction room', async () => {
     const [firstResult, secondResult] = await Promise.all([firstBid, secondBid])
     expect(String(firstResult._id)).toBe(auction.id)
     expect(String(secondResult._id)).toBe(auction.id)
+    expect(firstResult).not.toHaveProperty('highestBid')
+    expect(firstResult).not.toHaveProperty('settlementStatus')
     expect(String(firstResult.bids[0].bidder._id)).toBe(bidder.user.id)
     expect(firstResult.bids[0].bid).toBe(25)
+    expect(firstResult.bids[0].bidder.name).toBe(bidder.user.name)
+    expect(firstResult.bids[0].time).toBeTruthy()
+
+    const higherBidFirst = new Promise((resolve) => firstClient.once('new bid', resolve))
+    const higherBidSecond = new Promise((resolve) => secondClient.once('new bid', resolve))
+    secondClient.emit('new bid', {
+      room: auction.id,
+      bidInfo: { bid: 30 }
+    })
+    const [higherResult, higherResultCopy] = await Promise.all([
+      higherBidFirst,
+      higherBidSecond
+    ])
+    expect(higherResult.bids.map((item) => item.bid)).toEqual([30, 25])
+    expect(higherResult.bids[0].bidder.name).toBe(bidder.user.name)
+    expect(higherResultCopy.bids.map((item) => item.bid)).toEqual([30, 25])
+
     const storedAuction = await Auction.findById(auction.id)
-    expect(storedAuction.bids).toHaveLength(1)
+    expect(storedAuction.bids).toHaveLength(2)
     const storedBid = await Bid.findById(storedAuction.bids[0])
     expect(String(storedBid.auction)).toBe(auction.id)
     expect(String(storedBid.bidder)).toBe(bidder.user.id)
-    expect(storedBid.bid).toBe(25)
+    expect(storedBid.bid).toBe(30)
     expect(storedBid.status).toBe('accepted')
   } finally {
     firstClient.disconnect()
@@ -1624,7 +1806,7 @@ test('socket bid is broadcast to both clients in an auction room', async () => {
   }
 })
 
-test('socket server refuses connections without a valid JWT', async () => {
+test('socket server requires JWT where original bidding accepted unauthenticated connections', async () => {
   const server = http.createServer(app)
   bidding(server)
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -1656,7 +1838,7 @@ test('socket server refuses connections without a valid JWT', async () => {
   }
 })
 
-test('invalid socket bids are rejected and never broadcast to the room', async () => {
+test('socket rejects invalid bids beyond the original current-high-only rule', async () => {
   const seller = await createUser({ email: 'auction-invalid-seller@example.com' })
   const bidder = await createUser({ email: 'auction-invalid-bidder@example.com' })
   const openAuction = {

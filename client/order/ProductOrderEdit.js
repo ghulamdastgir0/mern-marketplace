@@ -74,7 +74,7 @@ export default function ProductOrderEdit (props){
           shopId: props.shopId,
           productId: product.product._id
         }, {
-          t: jwt.token
+          token: jwt.token
         }, {
           cartItemId: product._id,
           status: event.target.value
@@ -99,7 +99,7 @@ export default function ProductOrderEdit (props){
           shopId: props.shopId,
           orderId: order._id
         }, {
-          t: jwt.token
+          token: jwt.token
         }, {
           cartItemId: product._id,
           status: event.target.value,
@@ -123,7 +123,7 @@ export default function ProductOrderEdit (props){
       update({
           shopId: props.shopId
         }, {
-          t: jwt.token
+          token: jwt.token
         }, {
           cartItemId: product._id,
           status: event.target.value

@@ -34,8 +34,8 @@ const apiFetch = async (path, options = {}) => {
   } = options
   const credentials = includeAuth ? auth.isAuthenticated() : false
   const headers = Object.assign({}, fetchOptions.headers)
-  if (credentials && credentials.t && !headers.Authorization) {
-    headers.Authorization = `Bearer ${credentials.t}`
+  if (credentials && credentials.token && !headers.Authorization) {
+    headers.Authorization = `Bearer ${credentials.token}`
   }
   const endpoint = useApiBase
     ? `${API_BASE_URL}/${path.replace(/^\/+/, '')}`

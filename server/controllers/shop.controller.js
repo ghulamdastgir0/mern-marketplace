@@ -7,6 +7,7 @@ import asyncHandler from '../middleware/async-handler'
 import defaultImage from './../../client/assets/images/default.png'
 import * as shopService from '../services/shop.service'
 import { readImage } from '../utils/image-storage'
+import { withImageData } from '../utils/image-response'
 
 const create = async (req, res) => {
   const { fields, files } = await parseMultipartWithMessage(
@@ -14,7 +15,7 @@ const create = async (req, res) => {
     'Image could not be uploaded'
   )
   const result = await shopService.create(fields, req.profile, files)
-  return res.status(200).json(result)
+  return res.status(200).json(await withImageData(result))
 }
 
 const shopByID = async (req, res, next, id) => {
@@ -48,20 +49,20 @@ const update = async (req, res) => {
     files,
     req.auth._id
   )
-  return res.json(result)
+  return res.json(await withImageData(result))
 }
 
 const remove = async (req, res) => {
   const deletedShop = await shopService.remove(req.shop, req.auth._id)
-  return res.json(deletedShop)
+  return res.json(await withImageData(deletedShop))
 }
 
 const list = async (req, res) => {
-  return res.json(await shopService.list())
+  return res.json(await withImageData(await shopService.list()))
 }
 
 const listByOwner = async (req, res) => {
-  return res.json(await shopService.listByOwner(req.profile._id))
+  return res.json(await withImageData(await shopService.listByOwner(req.profile._id)))
 }
 
 const isOwner = hasOwner('shop', 'owner')

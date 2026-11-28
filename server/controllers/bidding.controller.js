@@ -47,7 +47,10 @@ export default (server) => {
               reason: 'Bid is not valid for this auction'
             })
           }
-          return io.to(auctionId).emit('new bid', result)
+          return io.to(auctionId).emit(
+            'new bid',
+            auctionService.toPublicAuction(result)
+          )
         } catch (error) {
           // Convert async bid failures into the protocol's rejection event.
           console.error('Socket bid failed:', error)

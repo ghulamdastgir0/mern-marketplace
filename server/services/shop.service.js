@@ -2,14 +2,13 @@ import extend from 'lodash/extend'
 import pick from 'lodash/pick'
 import * as shopRepository from '../repositories/shop.repository'
 import AppError from '../errors/app-error'
-import { attachImage } from '../utils/image.service'
+import { saveWithImage } from '../utils/image.service'
 import { ownsShop } from '../domain/ownership'
 
 const create = async (fields, owner, files) => {
   const shop = shopRepository.create(pick(fields, ['name', 'description']))
   shop.owner = owner
-  await attachImage(shop, files)
-  return shopRepository.save(shop)
+  return saveWithImage(shop, files, shopRepository.save)
 }
 
 const findById = async (id) => {
@@ -24,8 +23,7 @@ const update = async (shop, fields, files, userId) => {
   }
   extend(shop, pick(fields, ['name', 'description']))
   shop.updated = Date.now()
-  await attachImage(shop, files)
-  return shopRepository.save(shop)
+  return saveWithImage(shop, files, shopRepository.save)
 }
 
 const remove = async (shop, userId) => {

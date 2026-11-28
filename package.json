@@ -30,7 +30,8 @@
   "jest": {
     "testEnvironment": "node",
     "testMatch": [
-      "<rootDir>/test/integration/**/*.test.js"
+      "<rootDir>/test/integration/**/*.test.js",
+      "<rootDir>/test/compat/**/*.test.js"
     ],
     "setupFiles": [
       "<rootDir>/test/helpers/setup.js"

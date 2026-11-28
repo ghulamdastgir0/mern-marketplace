@@ -23,7 +23,7 @@ export default function DeleteUser(props) {
   const deleteAccount = () => { 
     remove({
       userId: props.userId
-    }, {t: jwt.token}).then((data) => {
+    }, {token: jwt.token}).then((data) => {
       if (data && data.error) {
         console.log(data.error)
       } else {

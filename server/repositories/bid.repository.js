@@ -10,8 +10,10 @@ const markAccepted = (bidId) =>
   ).exec()
 const removePending = (bidId) =>
   Bid.deleteOne({ _id: bidId, status: 'pending' }).exec()
-const findPending = () =>
-  Bid.find({ status: 'pending' }).select('_id auction').exec()
+const findPending = (staleBefore) =>
+  Bid.find({ status: 'pending', time: { $lt: staleBefore } })
+    .select('_id auction')
+    .exec()
 const hasAuctionReference = (bidId) => Auction.exists({ bids: bidId })
 const findAuctionIdsByBidder = (bidderId) =>
   Bid.distinct('auction', { bidder: bidderId }).exec()

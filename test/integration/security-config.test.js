@@ -1,6 +1,6 @@
 import { apiFetch, handleUnauthorized } from '../../client/auth/auth-helper'
 
-test('production config rejects missing or weak required secrets', () => {
+test('production config requires secrets the original startup allowed to be missing', () => {
   const environment = {
     NODE_ENV: process.env.NODE_ENV,
     JWT_SECRET: process.env.JWT_SECRET,
@@ -31,7 +31,7 @@ test('production config rejects missing or weak required secrets', () => {
   }
 })
 
-test('an authenticated API 401 clears the session and redirects to sign-in', async () => {
+test('an authenticated API 401 clears the session instead of leaving the original stale session active', async () => {
   const previousWindow = global.window
   const previousDocument = global.document
   const previousFetch = global.fetch
@@ -73,7 +73,10 @@ test('apiFetch adds its base path and stored Bearer token and parses JSON', asyn
   const payload = { data: 'ok' }
   global.window = {
     sessionStorage: {
-      getItem: jest.fn(() => JSON.stringify({ t: 'stored-token' }))
+      getItem: jest.fn(() => JSON.stringify({
+        token: 'stored-token',
+        user: { _id: '123', name: 'Stored User' }
+      }))
     }
   }
   global.fetch = jest.fn().mockResolvedValue({

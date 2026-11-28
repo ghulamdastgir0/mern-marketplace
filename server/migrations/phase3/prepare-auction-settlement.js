@@ -1,6 +1,7 @@
 const fs = require('fs')
 const path = require('path')
 const mongoose = require('mongoose')
+const { getInitialSettlementStatus } = require('./settlement-status')
 
 const getArgument = (name) => {
   const prefix = `${name}=`
@@ -69,9 +70,24 @@ const run = async () => {
     return
   }
 
+  const migrationStartedAt = new Date()
   const missingStatus = await auctions.find({
     settlementStatus: { $exists: false }
   }).toArray()
+  const pendingStatusOpen = await auctions.find({
+    bidEnd: { $gt: migrationStartedAt },
+    settlementStatus: { $exists: false }
+  }).toArray()
+  const expiredStatusNeedingSettlement = await auctions.find({
+    bidEnd: { $lte: migrationStartedAt },
+    settlementStatus: { $in: [null, 'pending', 'processing'] }
+  }).toArray()
+  const statusChangesById = new Map()
+  pendingStatusOpen.forEach((auction) => statusChangesById.set(String(auction._id), auction))
+  expiredStatusNeedingSettlement.forEach((auction) => {
+    statusChangesById.set(String(auction._id), auction)
+  })
+  const statusChanges = Array.from(statusChangesById.values())
   const orderCollectionExists = await database.listCollections({
     name: 'orders'
   }).hasNext()
@@ -97,7 +113,7 @@ const run = async () => {
       JSON.stringify({
         createdAt: new Date().toISOString(),
         createdOrderIndex: !hasAuctionIndex,
-        auctions: missingStatus.map((auction) => ({
+        auctions: statusChanges.map((auction) => ({
           _id: String(auction._id),
           settlementStatus: auction.settlementStatus,
           settlementClaimedAt: auction.settlementClaimedAt,
@@ -109,17 +125,36 @@ const run = async () => {
     if (!hasAuctionIndex) {
       await orders.createIndex({ auction: 1 }, { unique: true, sparse: true })
     }
-    if (missingStatus.length) {
+    if (pendingStatusOpen.length) {
       await auctions.updateMany(
-        { settlementStatus: { $exists: false } },
+        {
+          _id: { $in: pendingStatusOpen.map((auction) => auction._id) },
+          settlementStatus: { $exists: false },
+          bidEnd: { $gt: migrationStartedAt }
+        },
         { $set: { settlementStatus: 'pending' } }
+      )
+    }
+    if (expiredStatusNeedingSettlement.length) {
+      await auctions.updateMany(
+        {
+          _id: { $in: expiredStatusNeedingSettlement.map((auction) => auction._id) },
+          bidEnd: { $lte: migrationStartedAt },
+          settlementStatus: { $in: [null, 'pending', 'processing'] }
+        },
+        {
+          $set: { settlementStatus: 'settled' },
+          $unset: { settlementClaimedAt: '' }
+        }
       )
     }
   }
 
+  const alreadyExpired = expiredStatusNeedingSettlement.length
   console.log(JSON.stringify({
     mode: applyChanges ? 'apply' : 'dry-run',
-    auctionsNeedingStatus: missingStatus.length,
+    auctionsNeedingStatus: statusChanges.length,
+    expiredAuctionsToMarkSettled: alreadyExpired,
     auctionOrderIndexExists: hasAuctionIndex || applyChanges
   }, null, 2))
 }

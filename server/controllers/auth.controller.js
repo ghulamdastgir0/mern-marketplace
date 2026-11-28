@@ -33,15 +33,7 @@ const signout = (req, res) => {
 
 const requireSignin = expressJwt({
   secret: config.jwtSecret,
-  userProperty: 'auth',
-  getToken: (req) => {
-    if (req.cookies && req.cookies.t) return req.cookies.t
-    const authorization = req.headers.authorization
-    if (authorization && authorization.startsWith('Bearer ')) {
-      return authorization.slice('Bearer '.length)
-    }
-    return null
-  }
+  userProperty: 'auth'
 })
 
 const hasAuthorization = authorizationGuard('profile')

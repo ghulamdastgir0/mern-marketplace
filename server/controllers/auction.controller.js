@@ -1,9 +1,5 @@
-import Auction from '../models/auction.model'
-import extend from 'lodash/extend'
-import pick from 'lodash/pick'
 import {
   parseMultipartWithMessage,
-  attachImage,
   sendDefaultImage
 } from '../utils/image.service'
 import defaultImage from './../../client/assets/images/default.png'
@@ -11,6 +7,7 @@ import { hasOwner } from '../middleware/authorization.middleware'
 import asyncHandler from '../middleware/async-handler'
 import AppError from '../errors/app-error'
 import { readImage } from '../utils/image-storage'
+import { withImageData } from '../utils/image-response'
 import auctionService from '../services/auction.service'
 
 const create = async (req, res) => {
@@ -18,17 +15,10 @@ const create = async (req, res) => {
     req,
     'Image could not be uploaded'
   )
-  const auction = new Auction(pick(fields, [
-    'itemName',
-    'description',
-    'startingBid',
-    'bidStart',
-    'bidEnd'
-  ]))
-  auction.seller = req.profile
-  await attachImage(auction, files)
-  const result = await auction.save()
-  return res.status(200).json(result)
+  const result = await auctionService.create(fields, req.profile, files)
+  return res.status(200).json(await withImageData(
+    auctionService.toPublicAuction(result)
+  ))
 }
 
 const auctionByID = async (req, res, next, id) => {
@@ -49,8 +39,9 @@ const defaultPhoto = (req, res) => {
 }
 
 const read = (req, res) => {
-  req.auction.image = undefined
-  return res.json(req.auction)
+  const auction = auctionService.toPublicAuction(req.auction)
+  delete auction.image
+  return res.json(auction)
 }
 
 const update = async (req, res) => {
@@ -58,35 +49,33 @@ const update = async (req, res) => {
     req,
     'Photo could not be uploaded'
   )
-  let auction = req.auction
-  auction = extend(auction, pick(fields, [
-    'itemName',
-    'description',
-    'startingBid',
-    'bidStart',
-    'bidEnd'
-  ]))
-  auction.updated = Date.now()
-  await attachImage(auction, files)
-  const result = await auction.save()
-  return res.json(result)
+  const result = await auctionService.update(req.auction, fields, files)
+  return res.json(await withImageData(
+    auctionService.toPublicAuction(result)
+  ))
 }
 
 const remove = async (req, res) => {
   const deletedAuction = await auctionService.remove(req.auction)
-  return res.json(deletedAuction)
+  return res.json(await withImageData(
+    auctionService.toPublicAuction(deletedAuction)
+  ))
 }
 
 const listOpen = async (req, res) => {
-  return res.json(await auctionService.listOpen())
+  return res.json(await withImageData(await auctionService.listOpen()))
 }
 
 
 const listBySeller = async (req, res) => {
-  return res.json(await auctionService.listBySeller(req.profile._id))
+  return res.json(await withImageData(
+    await auctionService.listBySeller(req.profile._id)
+  ))
 }
 const listByBidder = async (req, res) => {
-  return res.json(await auctionService.listByBidder(req.profile._id))
+  return res.json(await withImageData(
+    await auctionService.listByBidder(req.profile._id)
+  ))
 }
 
 const isSeller = hasOwner('auction', 'seller')

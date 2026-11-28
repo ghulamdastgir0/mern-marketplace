@@ -21,7 +21,7 @@ export default function DeleteAuction(props) {
   const deleteAuction = () => {
     remove({
       auctionId: props.auction._id
-    }, {t: jwt.token}).then((data) => {
+    }, {token: jwt.token}).then((data) => {
       if (data.error) {
         console.log(data.error)
       } else {

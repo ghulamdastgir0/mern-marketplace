@@ -20,7 +20,6 @@ const createForAuction = (values) =>
 const findByShop = (shopId) =>
   Order.find({ 'products.shop': shopId })
     .populate({ path: 'products.product', select: '_id name price' })
-    .populate({ path: 'products.shop', select: '_id name owner' })
     .sort('-created')
     .exec()
 const findById = (id) =>
@@ -28,10 +27,10 @@ const findById = (id) =>
     .populate('products.product', 'name price')
     .populate('products.shop', 'name owner')
     .exec()
+const findByCartItemId = (cartItemId) =>
+  Order.findOne({ 'products._id': cartItemId }).exec()
 const findByUser = (userId) =>
   Order.find({ user: userId })
-    .populate({ path: 'products.product', select: '_id name price' })
-    .populate({ path: 'products.shop', select: '_id name owner' })
     .sort('-created')
     .exec()
 const updateItemStatus = (cartItemId, shopId, status) =>
@@ -83,6 +82,7 @@ export {
   createForAuction,
   findByShop,
   findById,
+  findByCartItemId,
   findByUser,
   updateItemStatus,
   cancelItem,

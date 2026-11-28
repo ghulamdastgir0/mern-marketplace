@@ -93,7 +93,7 @@ export default function NewAuction() {
       create({
         userId: jwt.user._id
       }, {
-        t: jwt.token
+        token: jwt.token
       }, auctionData).then((data) => {
         if (data.error) {
           setValues({...values, error: data.error})

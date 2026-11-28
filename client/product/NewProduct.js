@@ -76,7 +76,7 @@ export default function NewProduct({match}) {
     create({
       shopId: match.params.shopId
     }, {
-      t: jwt.token
+      token: jwt.token
     }, productData).then((data) => {
       if (data.error) {
         setValues({...values, error: data.error})

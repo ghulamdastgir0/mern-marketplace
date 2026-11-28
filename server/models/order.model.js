@@ -46,8 +46,7 @@ const OrderSchema = new mongoose.Schema({
   payment_id: String,
   payment_status: {
     type: String,
-    enum: ['pending', 'paid'],
-    default: 'pending'
+    enum: ['pending', 'paid']
   },
   auction: {
     type: mongoose.Schema.ObjectId,

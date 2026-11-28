@@ -2,7 +2,7 @@ import extend from 'lodash/extend'
 import pick from 'lodash/pick'
 import * as productRepository from '../repositories/product.repository'
 import AppError from '../errors/app-error'
-import { attachImage } from '../utils/image.service'
+import { saveWithImage } from '../utils/image.service'
 import { ownsProduct } from '../domain/ownership'
 
 const PRODUCT_FIELDS = ['name', 'description', 'category', 'quantity', 'price']
@@ -10,8 +10,7 @@ const PRODUCT_FIELDS = ['name', 'description', 'category', 'quantity', 'price']
 const create = async (fields, shop, files) => {
   const product = productRepository.create(pick(fields, PRODUCT_FIELDS))
   product.shop = shop
-  await attachImage(product, files)
-  return productRepository.save(product)
+  return saveWithImage(product, files, productRepository.save)
 }
 
 const findById = async (id) => {
@@ -26,8 +25,7 @@ const update = async (product, fields, files, shop, userId) => {
   }
   extend(product, pick(fields, PRODUCT_FIELDS))
   product.updated = Date.now()
-  await attachImage(product, files)
-  return productRepository.save(product)
+  return saveWithImage(product, files, productRepository.save)
 }
 
 const remove = async (product, shop, userId) => {
