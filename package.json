@@ -21,6 +21,7 @@
     "development": "nodemon",
     "build": "webpack --config webpack.config.client.production.js && webpack --mode=production --config webpack.config.server.js",
     "start": "NODE_ENV=production node ./dist/server.generated.js",
+    "seed": "node ./server/scripts/seed.js",
     "test": "jest --coverage --runInBand && node --test test/architecture.test.js"
   },
   "engines": {

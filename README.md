@@ -21,6 +21,18 @@ An online marketplace application with seller accounts, product search and sugge
    - To install dependencies, run ```  npm install  ``` or ``` yarn ```
    - To run the application for development, run ```  npm run development  ``` or ``` yarn development ```
 5. Open [localhost:3000](http://localhost:3000/) in the browser
+
+#### Sample test data
+Run `npm run seed` while MongoDB is available to create idempotent demo accounts,
+shops, products, auctions, bids, and an order. The database location is controlled
+by `MONGODB_URI` (or the existing `MONGO_HOST`, `MONGO_PORT`, and `IP` settings).
+
+Demo login accounts use the password `Test123!`:
+- `seller@example.com`
+- `seller2@example.com`
+- `customer@example.com`
+
+Running the seed command again updates the demo records instead of creating duplicates.
 ---- 
 ### More applications built using this stack
 
